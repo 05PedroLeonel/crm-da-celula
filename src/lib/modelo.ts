@@ -1,4 +1,4 @@
-// O CRM da célula: tipos, permissões por cargo e função, e a "visão" que junta tudo.
+// A gestão da célula: tipos, permissões por cargo e função, e a "visão" que junta tudo.
 //
 // Os líderes escrevem direto nos documentos da célula (org, cal, bib, sem/<id>).
 // Cada pessoa escreve só no próprio documento (m/<id>), com chaves no formato "<alvo>|<chave>":
@@ -143,6 +143,17 @@ export interface Padrao {
   fim: string;
   local: string;
   momentos: Array<Momento & { id: string }>;
+}
+
+/** O que a própria pessoa coloca no perfil dela (no documento dela). */
+export interface PerfilPessoa {
+  /** foto pequena (data URL JPEG) */
+  foto?: string;
+  /** versículo ou frase favorita */
+  frase?: string;
+  sobre?: string;
+  /** "MM-DD" (vale quando o líder ainda não cadastrou) */
+  aniv?: string;
 }
 
 export interface NotaCifrada {
@@ -319,6 +330,8 @@ export interface Visao {
   /** notas de discipulado de uma pessoa (cifradas) */
   notas(autor: string): Map<string, NotaCifrada & { discipulo: string; id: string }>;
   ideiasEscondidas: Set<string>;
+  /** o que cada pessoa colocou no próprio perfil */
+  perfis: Map<string, PerfilPessoa>;
 }
 
 const PESSOA_VAZIA: Pessoa = {
@@ -356,6 +369,24 @@ export function montarVisao(f: Fontes): Visao {
   for (const [id, { v }] of lerPrefixo<unknown>(f.org, "p:")) {
     const p = pessoaDe(v);
     if (p) pessoas.set(id, p);
+  }
+  const perfis = new Map<string, PerfilPessoa>();
+  for (const [id, doc] of f.pessoas) {
+    if (!pessoas.has(id)) continue;
+    const pf: PerfilPessoa = {};
+    const foto = doc["perfil|foto"]?.[2];
+    if (typeof foto === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(foto) && foto.length < 60_000) pf.foto = foto;
+    const frase = doc["perfil|frase"]?.[2];
+    if (typeof frase === "string" && frase.trim()) pf.frase = frase.slice(0, 300);
+    const sobre = doc["perfil|sobre"]?.[2];
+    if (typeof sobre === "string" && sobre.trim()) pf.sobre = sobre.slice(0, 600);
+    const aniv = doc["perfil|aniv"]?.[2];
+    if (typeof aniv === "string" && /^\d{2}-\d{2}$/.test(aniv)) {
+      pf.aniv = aniv;
+      const p = pessoas.get(id);
+      if (p && !p.aniv) pessoas.set(id, { ...p, aniv });
+    }
+    if (Object.keys(pf).length) perfis.set(id, pf);
   }
   const funcoesLider = new Map<string, Funcao>();
   for (const [id, { v }] of lerPrefixo<Funcao>(f.org, "f:")) {
@@ -566,6 +597,7 @@ export function montarVisao(f: Fontes): Visao {
     avaliacao,
     notas,
     ideiasEscondidas,
+    perfis,
   };
 }
 

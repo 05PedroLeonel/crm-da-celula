@@ -1,7 +1,7 @@
-# CRM da Célula
+# Gestão da Célula
 
 **A célula se organiza num lugar só: funções da semana, momentos da noite, pessoas, discipulado, agenda, palavras e
-cursos.** O WhatsApp continua sendo o canal de aviso, mas sem bot: o site monta a mensagem e abre o WhatsApp, e quem
+cursos.** Cada célula cria a sua gestão na página inicial e cada pessoa entra com o próprio nome. O WhatsApp continua sendo o canal de aviso, mas sem bot: o site monta a mensagem e abre o WhatsApp, e quem
 aperta enviar é sempre uma pessoa.
 
 Site: https://05pedroleonel.github.io/crm-da-celula/
@@ -14,6 +14,25 @@ Site: https://05pedroleonel.github.io/crm-da-celula/
   mensagens, qualquer aparelho com uma cópia reenvia sozinho.
 - Vídeos das palavras e cursos ficam no **YouTube como "não listado"**; o site só guarda o link.
 - WhatsApp por links `wa.me`: sem API, sem bot, sem número pago e sem risco de banimento.
+
+## Entrar
+
+- **Página inicial**: explica o site, tem **Entrar na minha célula**, **Criar a gestão da minha célula** e as células
+  salvas no aparelho. A seta **‹** no topo de qualquer tela volta para ela; o nome da célula leva ao Início.
+- **Criar**: nome da célula, nome do líder, nome da líder e a senha da célula. Os dois líderes entram com o próprio nome
+  e essa senha.
+- **Entrar**: nome da célula + seu nome + senha.
+  - **Membros** usam a **senha da sala** (Configurações → Senha da sala).
+  - **Líder, LT, núcleo e braço direito** usam a **senha por pessoa** (Configurações → Senhas por pessoa). Líder e LT
+    entram com acesso total. Os líderes veem, trocam e tiram cada senha.
+- Cada acesso vira (PBKDF2) uma chave e um tópico só dele, com o link da célula e as chaves cifrados dentro. A lista dos
+  acessos fica no documento só dos líderes, e os aparelhos de líder reenviam aos relays quando conectam.
+- O **link pessoal** e o **Sou líder** (senha antiga) continuam funcionando.
+
+## Perfil
+
+O avatar no topo abre o perfil: foto, versículo favorito, funções, semanas servindo, cursos com progresso, palavras
+favoritas (estrela na palavra), eventos confirmados, ideias, discipulado e como entrar em outro aparelho.
 
 ## Cargos e funções (estilo Discord)
 
@@ -56,8 +75,8 @@ npm test             # testes do núcleo (Node 22.18+)
 npm run build
 ```
 
-- Teste de ponta a ponta pelos relays: `node tests/rede.integracao.ts` (com brokers locais:
-  `RELAYS=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt node tests/rede.integracao.ts`).
+- Teste de ponta a ponta pelos relays: `node tests/rede.integracao.ts` e `node tests/acesso.integracao.ts` (com brokers
+  locais: `RELAYS=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt node tests/acesso.integracao.ts`).
 - Em localhost dá para usar relays locais: `?relay=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt`.
 - Criar uma célula: `node scripts/criar-celula.ts "Nome" pessoas.json`, com as senhas de líder na entrada padrão (uma
   por linha). Grava a gênese em `public/celulas/<id>.json` e mostra o link. O link é a chave da célula: não vai

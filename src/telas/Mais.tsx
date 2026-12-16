@@ -1,29 +1,33 @@
-import { ChevronRight, Crown, HeartHandshake, KeyRound, Link, ListChecks, LogOut, Settings, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Crown, HeartHandshake, KeyRound, Link, ListChecks, LogOut, Settings, UserRound, Users } from "lucide-react";
+import { esquecerCelula } from "../lib/acesso.ts";
 import { nomeCargo } from "../lib/modelo.ts";
-import { Botao, Cartao, Iniciais, Secao, Tela } from "../ui/comum.tsx";
+import { Avatar, Botao, Cartao, Secao, Tela } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
-export function Mais() {
-  const { m, quem, ir } = useCelula();
+export function Mais({ sair }: { sair: () => void }) {
+  const { m, v, quem, ir } = useCelula();
   const acao = useAcao();
   const itens = [
+    { rota: "/perfil", nome: "Meu perfil", icone: UserRound, mostrar: true },
     { rota: "/pessoas", nome: "Pessoas", icone: Users, mostrar: true },
-    { rota: "/convites", nome: "Links pessoais", icone: Link, mostrar: quem.lider },
     { rota: "/funcoes", nome: "Funções", icone: ListChecks, mostrar: true },
     { rota: "/discipulado", nome: "Discipulado", icone: HeartHandshake, mostrar: true },
+    { rota: "/convites", nome: "Links pessoais", icone: Link, mostrar: quem.lider },
     { rota: "/lideranca", nome: "Liderança", icone: Crown, mostrar: quem.lider },
-    { rota: "/config", nome: "Configurações", icone: Settings, mostrar: quem.lider },
+    { rota: "/config", nome: "Configurações e senhas", icone: Settings, mostrar: quem.lider },
     { rota: "/lider", nome: "Sou líder", icone: KeyRound, mostrar: !quem.lider },
   ].filter((i) => i.mostrar);
   return (
     <Tela titulo="Mais">
-      {quem.pessoa && (
-        <Cartao>
+      {quem.pessoa && quem.eu && (
+        <Cartao onClick={() => ir("/perfil")}>
           <div className="linha-icone">
-            <Iniciais nome={quem.pessoa.nome} grande />
+            <Avatar nome={quem.pessoa.nome} foto={v.perfis.get(quem.eu)?.foto} grande />
             <div>
               <strong>{quem.pessoa.nome}</strong>
-              <div className="dica">{nomeCargo(quem.pessoa.cargo)}</div>
+              <div className="dica">
+                {nomeCargo(quem.pessoa.cargo)} · {v.nome}
+              </div>
             </div>
           </div>
         </Cartao>
@@ -39,30 +43,32 @@ export function Mais() {
       </nav>
       <Secao titulo="Este aparelho">
         <div className="botoes">
+          <Botao icone={ChevronLeft} onClick={sair}>
+            Página inicial
+          </Botao>
           {quem.lider && (
             <Botao
+              tipo="fantasma"
               icone={LogOut}
-              onClick={() => confirm("Sair do modo líder neste aparelho? Para voltar, use a senha de líder.") && acao(() => m.sairDoModoLider(), "Você saiu do modo líder")}
+              onClick={() => confirm("Sair do modo líder neste aparelho?") && acao(() => m.sairDoModoLider(), "Você saiu do modo líder")}
             >
               Sair do modo líder
             </Botao>
           )}
-          {m.eu && (
-            <Botao
-              tipo="fantasma"
-              icone={LogOut}
-              onClick={() =>
-                confirm("Desligar este aparelho da sua pessoa? Para voltar, abra de novo o seu link.") && acao(() => m.definirPessoa(null), "Pronto")
-              }
-            >
-              {quem.pessoa ? `Não sou ${quem.pessoa.nome.split(" ")[0]}` : "Desligar meu link"}
-            </Botao>
-          )}
+          <Botao
+            tipo="fantasma"
+            icone={LogOut}
+            onClick={() => {
+              if (!confirm("Sair desta célula neste aparelho? Para voltar, entre de novo com o nome e a senha.")) return;
+              esquecerCelula(m.celula.id);
+              sair();
+            }}
+          >
+            Sair desta célula
+          </Botao>
         </div>
       </Secao>
-      <p className="dica centro rodape-tela">
-        Sem servidor e sem custo: os dados viajam criptografados entre os celulares da célula.
-      </p>
+      <p className="dica centro rodape-tela">Sem servidor e sem custo: os dados viajam criptografados entre os celulares da célula.</p>
     </Tela>
   );
 }

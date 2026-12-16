@@ -1,0 +1,276 @@
+// Entrar sem link: nome da célula + nome da pessoa + senha.
+//
+// Cada acesso vira (PBKDF2) uma chave e um tópico só dele. Lá fica guardado, cifrado, o que o aparelho
+// precisa para entrar na célula:
+// - senha da sala (membros): o link da célula e a chave de cada membro, pelo nome;
+// - senha por pessoa (líder, LT, núcleo, braço direito): o link da célula, a chave da pessoa e,
+//   para líder e LT, as chaves dos líderes.
+// Sem a senha certa não dá nem para achar o tópico. A lista dos acessos fica no documento só dos
+// líderes, e os aparelhos de líder reenviam tudo aos relays quando conectam.
+import * as A from "./armazenamento.ts";
+import { deUtf8, hex, juntar, utf8, type Bytes } from "./b64.ts";
+import { normalizarSenha, NS, tokenDoEndereco, type SegredosLider } from "./celula.ts";
+import * as C from "./crypto.ts";
+import { Relay, RELAYS_PADRAO } from "./relay.ts";
+
+export const ITERACOES_ACESSO = 300_000;
+export const MIN_SENHA = 6;
+export const TOPICO_ACESSO = new RegExp(`^${NS}/acesso/[0-9a-f]{32}$`);
+
+/** "Célula Ágape" = "agape"; "Pedro Alves" = "pedroalves" (maiúsculas, acentos e espaços não importam). */
+export function normalizarNome(s: string, prefixo = ""): string {
+  let n = s
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "");
+  if (prefixo && n.startsWith(prefixo) && n.length > prefixo.length) n = n.slice(prefixo.length);
+  return n;
+}
+
+export const normalizarCelula = (s: string) => normalizarNome(s, "celula");
+export const senhaValida = (s: string) => normalizarSenha(s).length >= MIN_SENHA;
+
+/** quem = null: senha da sala (membros). */
+export async function chaveDeAcesso(
+  celula: string,
+  quem: string | null,
+  senha: string,
+  iteracoes = ITERACOES_ACESSO,
+): Promise<{ topico: string; chave: CryptoKey }> {
+  const base = await crypto.subtle.importKey("raw", utf8(normalizarSenha(senha)), "PBKDF2", false, ["deriveBits"]);
+  const rotulo = quem === null ? "#sala" : normalizarNome(quem);
+  const bits = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: "PBKDF2", hash: "SHA-256", salt: utf8(`${NS}|acesso|${normalizarCelula(celula)}|${rotulo}`), iterations: iteracoes },
+      base,
+      256,
+    ),
+  ) as Bytes;
+  const id = hex(await C.sha256(juntar(bits, utf8("|topico")))).slice(0, 32);
+  return { topico: `${NS}/acesso/${id}`, chave: await C.hkdfAes(bits, utf8(id), "acesso") };
+}
+
+export interface MembroSala {
+  nome: string;
+  priv: JsonWebKey;
+}
+
+export interface AcessoSala {
+  tipo: "sala";
+  token: string;
+  celula: string;
+  /** id da pessoa -> nome e chave (só membros e visitantes) */
+  membros: Record<string, MembroSala>;
+  t: number;
+}
+
+export interface AcessoPessoa {
+  tipo: "pessoa";
+  token: string;
+  celula: string;
+  pessoa: string;
+  nome: string;
+  priv: JsonWebKey | null;
+  /** líder e LT: as chaves dos líderes */
+  lider?: SegredosLider;
+  t: number;
+}
+
+export type Acesso = AcessoSala | AcessoPessoa;
+
+export function selarAcesso(chave: CryptoKey, topico: string, dados: Acesso): Promise<C.Cifrado> {
+  return C.cifrar(chave, utf8(JSON.stringify(dados)), topico);
+}
+
+export const cifradoValido = (x: unknown): x is C.Cifrado =>
+  !!x &&
+  typeof x === "object" &&
+  typeof (x as C.Cifrado).iv === "string" &&
+  typeof (x as C.Cifrado).ct === "string" &&
+  (x as C.Cifrado).ct.length < 120_000;
+
+export async function abrirAcesso(chave: CryptoKey, topico: string, env: unknown): Promise<Acesso | null> {
+  if (!cifradoValido(env)) return null;
+  try {
+    const d = JSON.parse(deUtf8(await C.decifrar(chave, env, topico))) as Partial<Acesso>;
+    if (typeof d.token !== "string" || tokenDoEndereco(`#c=${d.token}`) !== d.token) return null;
+    if (d.tipo === "sala") {
+      const membros: Record<string, MembroSala> = {};
+      for (const [id, m] of Object.entries((d as AcessoSala).membros ?? {})) {
+        if (m && typeof m.nome === "string" && m.priv?.d && m.priv.x && m.priv.y) membros[id] = { nome: m.nome, priv: m.priv };
+      }
+      return { tipo: "sala", token: d.token, celula: String(d.celula ?? ""), membros, t: Number(d.t) || 0 };
+    }
+    if (d.tipo === "pessoa") {
+      const p = d as AcessoPessoa;
+      if (typeof p.pessoa !== "string") return null;
+      return {
+        tipo: "pessoa",
+        token: p.token,
+        celula: String(p.celula ?? ""),
+        pessoa: p.pessoa,
+        nome: String(p.nome ?? ""),
+        priv: p.priv?.d ? p.priv : null,
+        ...(p.lider?.sig?.d && p.lider.dh?.d && typeof p.lider.lk === "string" ? { lider: p.lider } : {}),
+        t: Number(p.t) || 0,
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export type ResultadoBusca = { status: "achou"; dados: Acesso } | { status: "nao-achou" } | { status: "sem-conexao" };
+
+/** Procura um acesso nos relays: a mensagem fica retida, então chega logo depois de conectar. */
+export function buscarAcesso(
+  topico: string,
+  chave: CryptoKey,
+  urls: string[] = RELAYS_PADRAO,
+  opcoes: { espera?: number; limite?: number } = {},
+): Promise<ResultadoBusca> {
+  const espera = opcoes.espera ?? 4_500;
+  const limite = opcoes.limite ?? 15_000;
+  return new Promise((resolve) => {
+    let feito = false;
+    let timerEspera: ReturnType<typeof setTimeout> | undefined;
+    const fim = (r: ResultadoBusca) => {
+      if (feito) return;
+      feito = true;
+      clearTimeout(timerEspera);
+      clearTimeout(timerLimite);
+      relay.fechar();
+      resolve(r);
+    };
+    const relay = new Relay(urls, {
+      mensagem: (t, carga) => {
+        if (t !== topico || !carga.length) return;
+        let env: unknown;
+        try {
+          env = JSON.parse(deUtf8(carga));
+        } catch {
+          return;
+        }
+        void abrirAcesso(chave, topico, env).then((dados) => {
+          if (dados) fim({ status: "achou", dados });
+        });
+      },
+      status: () => {},
+      conectou: () => {
+        if (!timerEspera) timerEspera = setTimeout(() => fim({ status: "nao-achou" }), espera);
+      },
+    });
+    relay.inscrever([topico]);
+    const timerLimite = setTimeout(() => fim({ status: timerEspera ? "nao-achou" : "sem-conexao" }), limite);
+  });
+}
+
+export type ResultadoEntrar =
+  | { status: "pessoa"; dados: AcessoPessoa }
+  | { status: "membro"; dados: AcessoSala; pessoa: string; priv: JsonWebKey }
+  | { status: "sala-sem-nome"; dados: AcessoSala }
+  | { status: "sala-varios"; dados: AcessoSala }
+  | { status: "nao-achou" }
+  | { status: "sem-conexao" };
+
+/** Qual membro da sala tem esse nome (nome completo, ou só o primeiro nome quando ele é único). */
+function membroPeloNome(sala: AcessoSala, nome: string): { status: "um"; id: string; priv: JsonWebKey } | { status: "nenhum" | "varios" } {
+  const alvo = normalizarNome(nome);
+  const lista = Object.entries(sala.membros);
+  let achados = lista.filter(([, m]) => normalizarNome(m.nome) === alvo);
+  if (!achados.length) achados = lista.filter(([, m]) => normalizarNome(m.nome.trim().split(/\s+/)[0] ?? "") === alvo);
+  if (achados.length === 1) return { status: "um", id: achados[0][0], priv: achados[0][1].priv };
+  return { status: achados.length ? "varios" : "nenhum" };
+}
+
+/**
+ * Tenta as duas portas ao mesmo tempo: a senha pessoal (célula + nome + senha) e a senha da sala
+ * (célula + senha, e o nome escolhe o membro). Responde assim que uma delas acha a pessoa.
+ */
+export async function entrar(
+  celula: string,
+  nome: string,
+  senha: string,
+  urls: string[] = RELAYS_PADRAO,
+  iteracoes = ITERACOES_ACESSO,
+): Promise<ResultadoEntrar> {
+  const [pessoal, sala] = await Promise.all([
+    chaveDeAcesso(celula, nome, senha, iteracoes),
+    chaveDeAcesso(celula, null, senha, iteracoes),
+  ]);
+  const pp = buscarAcesso(pessoal.topico, pessoal.chave, urls);
+  const ps = buscarAcesso(sala.topico, sala.chave, urls);
+  const pela = (rp: ResultadoBusca | null, rs: ResultadoBusca | null): ResultadoEntrar | null => {
+    if (rp?.status === "achou" && rp.dados.tipo === "pessoa") return { status: "pessoa", dados: rp.dados };
+    if (rs?.status === "achou" && rs.dados.tipo === "sala") {
+      const m = membroPeloNome(rs.dados, nome);
+      if (m.status === "um") return { status: "membro", dados: rs.dados, pessoa: m.id, priv: m.priv };
+      if (!rp) return null; // ainda pode ser a senha pessoal: espera a outra porta
+      return { status: m.status === "varios" ? "sala-varios" : "sala-sem-nome", dados: rs.dados };
+    }
+    if (!rp || !rs) return null;
+    if (rp.status === "sem-conexao" && rs.status === "sem-conexao") return { status: "sem-conexao" };
+    return { status: "nao-achou" };
+  };
+  return new Promise((resolve) => {
+    let rp: ResultadoBusca | null = null;
+    let rs: ResultadoBusca | null = null;
+    let feito = false;
+    const ver = () => {
+      if (feito) return;
+      const r = pela(rp, rs);
+      if (r) {
+        feito = true;
+        resolve(r);
+      }
+    };
+    void pp.then((r) => {
+      rp = r;
+      ver();
+    });
+    void ps.then((r) => {
+      rs = r;
+      ver();
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Células salvas neste aparelho
+
+export interface CelulaSalva {
+  id: string;
+  token: string;
+  nome: string;
+  /** quem entrou neste aparelho (nome) */
+  quem: string;
+  t: number;
+}
+
+const CHAVE_SALVAS = "celulas";
+
+export function celulasSalvas(): CelulaSalva[] {
+  const l = A.ler<CelulaSalva[]>(CHAVE_SALVAS, true);
+  return (Array.isArray(l) ? l.filter((s) => s && typeof s.id === "string" && typeof s.token === "string") : []).sort(
+    (a, b) => b.t - a.t,
+  );
+}
+
+export function lembrarCelula(s: Omit<CelulaSalva, "t">): void {
+  const outras = celulasSalvas().filter((x) => x.id !== s.id);
+  A.gravar(CHAVE_SALVAS, [{ ...s, t: Date.now() }, ...outras].slice(0, 12), true);
+}
+
+/** Tira a célula da lista e apaga deste aparelho tudo o que era dela. */
+export function esquecerCelula(id: string): void {
+  const salva = celulasSalvas().find((x) => x.id === id);
+  A.gravar(
+    CHAVE_SALVAS,
+    celulasSalvas().filter((x) => x.id !== id),
+    true,
+  );
+  A.apagarComeco(`c.${id}.`);
+  if (salva && A.ler<string>("celula", true) === salva.token) A.apagar("celula", true);
+}

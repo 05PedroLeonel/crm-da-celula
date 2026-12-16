@@ -1,6 +1,7 @@
-import { Cake, Link, Pencil, Phone, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
+import { Cake, KeyRound, Link, Pencil, Phone, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { apagarPessoa, gerarConvite, linkConvite, novoId, salvarPessoa } from "../lib/acoes.ts";
+import { CARGOS_COM_SENHA, nomeDeEntrada, registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
 import { CARGOS, dataCurta, nomeCargo, type Cargo, type Pessoa } from "../lib/modelo.ts";
 import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Iniciais, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
@@ -141,6 +142,8 @@ function EditarPessoa({ id, inicial, fechar, aoCriar }: { id: string; inicial?: 
           onClick={() =>
             acao(() => {
               salvarPessoa(m, id, { nome: nome.trim(), whats: whats.trim(), aniv: anivDaTela(aniv), cargo, obs: obs.trim() });
+              // Toda pessoa nova já ganha a chave dela (entra pela senha da sala ou pelo link pessoal).
+              if (!inicial) void gerarConvite(m, id);
               fechar();
               if (!inicial) aoCriar?.(id);
             }, "Salvo")
@@ -225,7 +228,42 @@ export function PessoaDetalhe({ id }: { id: string }) {
       )}
 
       {quem.lider && (
-        <Secao titulo="Link pessoal" dica="É por ele que a pessoa entra com o nome dela e preenche a própria função. Não precisa de senha.">
+        <Secao titulo="Como entra">
+          <Cartao onClick={() => ir("/config")}>
+            <div className="linha-icone">
+              <KeyRound size={20} aria-hidden />
+              <div>
+                {CARGOS_COM_SENHA.has(p.cargo) ? (
+                  registroDe(m, id) ? (
+                    <>
+                      <strong>Com a senha dela</strong>
+                      <div className="dica">Célula “{nomeDeEntrada(m)}”, nome “{registroDe(m, id)?.nome}”. Ver ou trocar em Configurações.</div>
+                    </>
+                  ) : (
+                    <>
+                      <strong>Ainda sem senha</strong>
+                      <div className="dica">{nomeCargo(p.cargo)} entra com senha própria. Crie em Configurações → Senhas por pessoa.</div>
+                    </>
+                  )
+                ) : registroDe(m, "sala") ? (
+                  <>
+                    <strong>Com a senha da sala</strong>
+                    <div className="dica">Célula “{nomeDeEntrada(m)}”, nome “{p.nome}” e a senha da sala.</div>
+                  </>
+                ) : (
+                  <>
+                    <strong>Falta a senha da sala</strong>
+                    <div className="dica">Crie a senha da sala em Configurações para os membros entrarem pelo nome.</div>
+                  </>
+                )}
+              </div>
+            </div>
+          </Cartao>
+        </Secao>
+      )}
+
+      {quem.lider && (
+        <Secao titulo="Link pessoal" dica="Outro jeito de entrar: o link já abre o site com o nome da pessoa, sem precisar de senha.">
           <Cartao>
             {link ? (
               <>

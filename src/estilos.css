@@ -1,4 +1,4 @@
-/* CRM da Célula — papel claro, marinho da célula e um toque de sol.
+/* Gestão da Célula — papel claro, marinho da célula e um toque de sol.
    Feito para o celular: uma coluna, botões grandes, abas embaixo. */
 
 :root {
@@ -1399,4 +1399,462 @@ form .botao-largo {
   gap: 6px;
   margin-top: 5px;
   flex-wrap: wrap;
+}
+
+/* ------------------------------------------------------------------ página inicial (entrar e criar) */
+
+.entrada {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(1200px 420px at 50% -120px, #dfe7fb 0%, rgba(223, 231, 251, 0) 70%),
+    var(--fundo);
+}
+
+.entrada-topo {
+  display: flex;
+  justify-content: center;
+  padding: calc(22px + env(safe-area-inset-top)) 20px 6px;
+}
+
+.entrada-conteudo {
+  flex: 1;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 14px 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.entrada-heroi {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 4px 2px;
+}
+
+.entrada-heroi h1 {
+  font-size: 30px;
+  line-height: 1.12;
+  color: var(--marinho);
+  letter-spacing: -0.02em;
+}
+
+.entrada-heroi p {
+  color: var(--tinta-2);
+  font-size: 16.5px;
+}
+
+.marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 19px;
+  color: var(--marinho);
+  letter-spacing: -0.01em;
+}
+
+.marca-icone {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+
+.mini-titulo {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--tinta-2);
+  margin: 0 0 8px;
+}
+
+.opcoes ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.opcao-linha {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.opcao {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid var(--linha);
+  background: var(--papel);
+  box-shadow: var(--sombra);
+  text-align: left;
+  cursor: pointer;
+  color: var(--tinta);
+}
+
+.opcao.destaque {
+  background: linear-gradient(150deg, var(--marinho) 0%, var(--marinho-2) 100%);
+  border-color: transparent;
+  color: #fff;
+}
+
+.opcao-icone {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  border-radius: 12px;
+  background: var(--marinho-claro);
+  color: var(--marinho);
+}
+
+.opcao.destaque .opcao-icone {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--sol);
+}
+
+.opcao-textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.opcao-textos strong {
+  font-size: 16.5px;
+}
+
+.opcao-textos small {
+  font-size: 13.5px;
+  color: var(--tinta-2);
+}
+
+.opcao.destaque .opcao-textos small {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.opcao-esquecer {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  color: var(--tinta-3);
+  cursor: pointer;
+}
+
+.recursos {
+  display: grid;
+  gap: 10px;
+  padding: 4px 2px;
+}
+
+.recurso {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.recurso > svg {
+  flex: none;
+  color: var(--marinho-2);
+  margin-top: 2px;
+}
+
+.recurso strong {
+  font-size: 15px;
+}
+
+.recurso p {
+  color: var(--tinta-2);
+  font-size: 14px;
+}
+
+.entrada-cartao {
+  gap: 6px;
+}
+
+.entrada-cartao h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+  margin-bottom: 4px;
+}
+
+.entrada-cartao .dica {
+  margin-bottom: 8px;
+}
+
+.entrada-links {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.link {
+  border: 0;
+  background: none;
+  color: var(--marinho-2);
+  font-weight: 600;
+  font-size: 14.5px;
+  padding: 8px 2px;
+  cursor: pointer;
+}
+
+.entrada-rodape {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 20px calc(18px + env(safe-area-inset-bottom));
+  color: var(--tinta-3);
+  font-size: 13px;
+  text-align: center;
+}
+
+.girar {
+  animation: girar 0.9s linear infinite;
+}
+
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------------------------ topo: voltar e perfil */
+
+.topo {
+  gap: 6px;
+  padding-left: 8px;
+}
+
+.topo-voltar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+}
+
+.topo-voltar:active {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.topo-marca {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+}
+
+.topo-perfil {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background: transparent;
+  padding: 2px;
+  cursor: pointer;
+  color: #fff;
+}
+
+.topo-selo {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--sol);
+  color: var(--marinho);
+}
+
+.avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  display: block;
+}
+
+.avatar-grande,
+.iniciais-grande {
+  width: 64px;
+  height: 64px;
+  font-size: 22px;
+}
+
+.avatar-icone {
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+.topo-perfil .iniciais,
+.topo-perfil .avatar {
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+
+/* ------------------------------------------------------------------ perfil */
+
+.perfil-topo {
+  align-items: center;
+  text-align: center;
+  padding-top: 20px;
+}
+
+.perfil-foto {
+  position: relative;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.perfil-foto .avatar-grande,
+.perfil-foto .iniciais-grande {
+  width: 92px;
+  height: 92px;
+  font-size: 30px;
+}
+
+.perfil-camera {
+  position: absolute;
+  right: -2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--marinho);
+  color: #fff;
+  border: 2px solid var(--papel);
+}
+
+.perfil-nome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.perfil-nome h2 {
+  font-size: 22px;
+}
+
+.perfil-frase {
+  margin: 4px 0 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--sol);
+  background: var(--sol-claro);
+  border-radius: 0 10px 10px 0;
+  font-style: italic;
+  color: var(--tinta);
+  text-align: left;
+  width: 100%;
+}
+
+.numeros {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.numero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 4px;
+  border-radius: 14px;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  box-shadow: var(--sombra);
+  text-align: center;
+}
+
+.numero strong {
+  font-size: 22px;
+  color: var(--marinho);
+  line-height: 1.1;
+}
+
+.numero span {
+  font-size: 12px;
+  color: var(--tinta-2);
+  line-height: 1.25;
+}
+
+.barra {
+  height: 8px;
+  border-radius: 99px;
+  background: #ece8df;
+  overflow: hidden;
+}
+
+.barra span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--verde), #31b37a);
+}
+
+.estrela {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tinta-3);
+  cursor: pointer;
+}
+
+.estrela-on,
+.estrela-cheia {
+  color: #e8a21a;
+}
+
+.estrela-on svg,
+.estrela-cheia {
+  fill: #ffcc4d;
+}
+
+.senha-texto {
+  font-size: 18px;
+  letter-spacing: 0.04em;
+}
+
+.perfil-saida {
+  flex-direction: column;
+  align-items: center;
 }

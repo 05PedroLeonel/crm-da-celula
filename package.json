@@ -2,7 +2,7 @@
   "name": "crm-da-celula",
   "private": true,
   "type": "module",
-  "description": "CRM da célula: funções, organização da semana, pessoas, discipulado, agenda, palavras e cursos.",
+  "description": "Gestão da célula: funções da semana, pessoas, discipulado, agenda, palavras e cursos.",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 4331 --strictPort",
     "build": "tsc -b && vite build",
@@ -10,6 +10,7 @@
     "typecheck": "tsc -b",
     "test": "node --test tests/nucleo.test.ts",
     "test:rede": "node tests/rede.integracao.ts",
+    "test:acesso": "node tests/acesso.integracao.ts",
     "celula": "node scripts/criar-celula.ts"
   },
   "license": "MIT",

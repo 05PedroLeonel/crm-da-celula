@@ -455,3 +455,64 @@ export function baixarJson(nome: string, dados: unknown): void {
   setTimeout(() => URL.revokeObjectURL(url), 5_000);
 }
 
+
+// ------------------------------------------------------------------ perfil e favoritas
+
+export function salvarPerfil(m: Motor, dados: { foto?: string | null; frase?: string; sobre?: string; aniv?: string }): void {
+  const valores: Record<string, unknown> = {};
+  if (dados.foto !== undefined) valores["perfil|foto"] = dados.foto;
+  if (dados.frase !== undefined) valores["perfil|frase"] = dados.frase.trim().slice(0, 300);
+  if (dados.sobre !== undefined) valores["perfil|sobre"] = dados.sobre.trim().slice(0, 600);
+  if (dados.aniv !== undefined) valores["perfil|aniv"] = dados.aniv;
+  escreverMeu(m, valores);
+}
+
+export function favoritar(m: Motor, palavraId: string, sim: boolean): void {
+  escreverMeu(m, { [`fav|${palavraId}`]: sim });
+}
+
+export function favoritas(m: Motor): Set<string> {
+  const out = new Set<string>();
+  const doc = m.eu ? m.doc(m.t.m(m.eu.id)) : undefined;
+  if (doc) for (const k of Object.keys(doc)) if (k.startsWith("fav|") && doc[k][2] === true) out.add(k.slice(4));
+  return out;
+}
+
+/** Semanas em que a pessoa preencheu (ela mesma) alguma das funções dela. */
+export function semanasServindo(v: Visao, id: string): number {
+  let n = 0;
+  for (const s of v.semanas) {
+    const sem = v.semana(s.id);
+    if ([...sem.autores.entries()].some(([k, autor]) => autor === id && (k.startsWith("f:") || k.startsWith("m:")))) n++;
+  }
+  return n;
+}
+
+/** Reduz uma foto para um quadrado pequeno (JPEG ~ 10 KB), para caber no documento da pessoa. */
+export function reduzirFoto(arquivo: File, lado = 160): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(arquivo);
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = lado;
+      const ctx = c.getContext("2d");
+      if (!ctx) return reject(new Error("sem canvas"));
+      const menor = Math.min(img.width, img.height);
+      ctx.drawImage(img, (img.width - menor) / 2, (img.height - menor) / 2, menor, menor, 0, 0, lado, lado);
+      URL.revokeObjectURL(url);
+      let q = 0.82;
+      let d = c.toDataURL("image/jpeg", q);
+      while (d.length > 40_000 && q > 0.4) {
+        q -= 0.1;
+        d = c.toDataURL("image/jpeg", q);
+      }
+      resolve(d);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Não consegui abrir essa foto."));
+    };
+    img.src = url;
+  });
+}

@@ -230,3 +230,20 @@ test("aniversariantes da semana", async () => {
   assert.equal(a[0].data, "2026-12-20");
   assert.equal(valor<string>(org, "nada"), undefined);
 });
+
+test("acesso por nome e senha: normalização, chave e envelope", async () => {
+  const { chaveDeAcesso, normalizarCelula, normalizarNome, selarAcesso, abrirAcesso } = await import("../src/lib/acesso.ts");
+  assert.equal(normalizarCelula("Célula Soma"), "soma");
+  assert.equal(normalizarCelula("soma"), "soma");
+  assert.equal(normalizarNome("  Pedro  Alves "), "pedroalves");
+  const a = await chaveDeAcesso("Célula Soma", "Pedro", "Minha Senha 1", 2_000);
+  const b = await chaveDeAcesso("SOMA", "pedro", "minhasenha1", 2_000);
+  const c = await chaveDeAcesso("Soma", null, "minhasenha1", 2_000);
+  assert.equal(a.topico, b.topico, "maiúsculas, acentos e espaços não importam");
+  assert.notEqual(a.topico, c.topico, "a senha da sala tem outro tópico");
+  const { g } = await base();
+  const env = await selarAcesso(a.chave, a.topico, { tipo: "pessoa", token: g.celula.token, celula: "Soma", pessoa: "p1", nome: "Pedro", priv: null, t: 1 });
+  const aberto = await abrirAcesso(b.chave, b.topico, env);
+  assert.equal(aberto?.tipo, "pessoa");
+  assert.equal(await abrirAcesso(c.chave, c.topico, env), null, "outra chave não abre");
+});

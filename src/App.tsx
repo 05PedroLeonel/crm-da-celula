@@ -1,25 +1,30 @@
-// Entrada do site: abre a célula pelo link (#c=...), liga a pessoa do convite (&eu=...) e mostra as telas.
-import { BookOpen, CalendarDays, House, ListChecks, Menu } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+// Entrada do site: página inicial (entrar por nome e senha, criar a gestão de uma célula) ou a célula
+// aberta (pelo link #c=..., pelo convite &eu=... ou pela célula salva neste aparelho).
+import { BookOpen, CalendarDays, ChevronLeft, Crown, House, ListChecks, Menu, UserRound } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as A from "./lib/armazenamento.ts";
+import { celulasSalvas, lembrarCelula } from "./lib/acesso.ts";
 import { consolidarAntigas, enderecoBase, limparAntigos } from "./lib/acoes.ts";
 import { abrirToken, chavePessoalDoEndereco, tokenDoEndereco } from "./lib/celula.ts";
+import { manterAcessos } from "./lib/gestao.ts";
 import { Motor } from "./lib/motor.ts";
 import { RELAYS_PADRAO } from "./lib/relay.ts";
 import { Agenda } from "./telas/Agenda.tsx";
 import { Biblioteca } from "./telas/Biblioteca.tsx";
-import { Boasvindas } from "./telas/Boasvindas.tsx";
 import { Configuracoes } from "./telas/Configuracoes.tsx";
 import { Convites } from "./telas/Convites.tsx";
 import { Discipulado } from "./telas/Discipulado.tsx";
+import { Entrada, Marca } from "./telas/Entrada.tsx";
 import { Funcoes } from "./telas/Funcoes.tsx";
 import { Inicio } from "./telas/Inicio.tsx";
 import { Lideranca } from "./telas/Lideranca.tsx";
 import { Mais } from "./telas/Mais.tsx";
+import { Perfil } from "./telas/Perfil.tsx";
 import { PessoaDetalhe, Pessoas } from "./telas/Pessoas.tsx";
 import { Presenca } from "./telas/Presenca.tsx";
 import { Semana } from "./telas/Semana.tsx";
 import { SouLider } from "./telas/SouLider.tsx";
+import { Avatar } from "./ui/comum.tsx";
 import { ProvedorCelula, useCelula } from "./ui/contexto.tsx";
 
 /** Em localhost dá para usar relays locais: ?relay=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt */
@@ -44,27 +49,43 @@ function rotaDoConvite(hash: string): string {
   return "/inicio";
 }
 
-type Estado = { fase: "carregando" } | { fase: "sem-celula"; erro?: string } | { fase: "pronto"; m: Motor };
+type Estado = { fase: "carregando" } | { fase: "entrada"; erro?: string } | { fase: "pronto"; m: Motor };
 
 export function App() {
   const [estado, setEstado] = useState<Estado>({ fase: "carregando" });
   const [rota, setRota] = useState(lerRota);
+  const motorRef = useRef<Motor | null>(null);
+
+  const abrirMotor = useCallback((m: Motor) => {
+    motorRef.current = m;
+    m.conectar();
+    void m.buscarGenese(enderecoBase());
+    setRota(lerRota());
+    setEstado({ fase: "pronto", m });
+    // Arrumação: líder fecha semanas antigas; cada pessoa apaga a cópia que já não precisa.
+    setTimeout(() => {
+      try {
+        consolidarAntigas(m);
+        limparAntigos(m);
+      } catch {
+        /* tenta de novo na próxima vez */
+      }
+    }, 25_000);
+  }, []);
 
   useEffect(() => {
     let vivo = true;
-    let motor: Motor | null = null;
     (async () => {
       const hash = location.hash;
       const doLink = tokenDoEndereco(hash);
       const token = doLink ?? A.ler<string>("celula", true);
       if (!token) {
-        setEstado({ fase: "sem-celula" });
+        setEstado({ fase: "entrada" });
         return;
       }
       try {
         const celula = await abrirToken(token);
         const m = await Motor.abrir(celula, relays());
-        motor = m;
         const eu = chavePessoalDoEndereco(hash);
         if (eu && (m.eu?.id !== eu.id || m.eu.priv.d !== eu.priv.d)) await m.definirPessoa(eu);
         A.gravar("celula", celula.token, true);
@@ -72,22 +93,12 @@ export function App() {
           // Tira a chave do endereço (fica guardada neste aparelho) para não aparecer em print ou histórico.
           const r = rotaDoConvite(hash);
           history.replaceState(null, "", `${location.pathname}${location.search}#${r}`);
-          setRota(r);
+          if (!celulasSalvas().some((s) => s.id === celula.id)) lembrarCelula({ id: celula.id, token: celula.token, nome: "Célula", quem: "" });
         }
-        m.conectar();
-        void m.buscarGenese(enderecoBase());
-        if (vivo) setEstado({ fase: "pronto", m });
-        // Arrumação: líder fecha semanas antigas; cada pessoa apaga a cópia que já não precisa.
-        setTimeout(() => {
-          try {
-            consolidarAntigas(m);
-            limparAntigos(m);
-          } catch {
-            /* tenta de novo na próxima vez */
-          }
-        }, 25_000);
+        if (vivo) abrirMotor(m);
+        else m.fechar();
       } catch {
-        if (vivo) setEstado({ fase: "sem-celula", erro: "Esse link não abriu. Peça o link de novo para o líder." });
+        if (vivo) setEstado({ fase: "entrada", erro: "Esse link não abriu. Peça o link de novo para o líder." });
       }
     })();
     const aoMudarHash = () => {
@@ -98,26 +109,35 @@ export function App() {
     return () => {
       vivo = false;
       window.removeEventListener("hashchange", aoMudarHash);
-      motor?.fechar();
+      motorRef.current?.fechar();
     };
-  }, []);
+  }, [abrirMotor]);
 
   const ir = useCallback((r: string) => {
-    if (r === rota) return;
+    if (`#${r}` === location.hash) return;
     location.hash = r;
-  }, [rota]);
+  }, []);
+
+  /** "<" do topo: volta para a página inicial (a célula continua salva neste aparelho). */
+  const sair = useCallback(() => {
+    motorRef.current?.fechar();
+    motorRef.current = null;
+    A.apagar("celula", true);
+    history.replaceState(null, "", `${location.pathname}${location.search}`);
+    setEstado({ fase: "entrada" });
+  }, []);
 
   if (estado.fase === "carregando")
     return (
       <div className="carregando">
-        <div className="marca-grande">CRM da Célula</div>
+        <Marca />
         <p className="dica">Abrindo…</p>
       </div>
     );
-  if (estado.fase === "sem-celula") return <Boasvindas erro={estado.erro} />;
+  if (estado.fase === "entrada") return <Entrada relays={relays()} aoAbrir={abrirMotor} erro={estado.erro} />;
   return (
     <ProvedorCelula m={estado.m} ir={ir}>
-      <Casca rota={rota} />
+      <Casca rota={rota} sair={sair} />
     </ProvedorCelula>
   );
 }
@@ -130,7 +150,7 @@ const ABAS = [
   { rota: "/mais", nome: "Mais", icone: Menu },
 ];
 
-function Casca({ rota }: { rota: string }) {
+function Casca({ rota, sair }: { rota: string; sair: () => void }) {
   const { m, v, quem, ir } = useCelula();
   const partes = rota.split("/").filter(Boolean);
   const [aba, param] = [partes[0] ?? "inicio", partes[1]];
@@ -138,6 +158,21 @@ function Casca({ rota }: { rota: string }) {
     { inicio: "/inicio", semana: "/semana", presenca: "/semana", agenda: "/agenda", palavras: "/palavras" }[aba] ?? "/mais";
   const online = m.conexao.conectados > 0;
   const convite = m.conviteValido();
+
+  // Mantém o nome certo na lista de células salvas deste aparelho.
+  const configurada = m.temConfiguracao();
+  const nomeQuem = quem.pessoa?.nome ?? (quem.lider ? "Líder" : "");
+  useEffect(() => {
+    if (configurada) lembrarCelula({ id: m.celula.id, token: m.celula.token, nome: v.nome, quem: nomeQuem });
+  }, [m, configurada, v.nome, nomeQuem]);
+
+  // Aparelho de líder: refaz a senha da sala e as senhas por pessoa quando pessoas, cargos ou chaves mudam.
+  const docOrg = m.doc(m.t.org);
+  useEffect(() => {
+    if (!m.lider) return;
+    const t = setTimeout(() => void manterAcessos(m).catch(() => undefined), 4_000);
+    return () => clearTimeout(t);
+  }, [m, docOrg]);
 
   let tela;
   switch (aba) {
@@ -154,7 +189,7 @@ function Casca({ rota }: { rota: string }) {
       tela = <Biblioteca />;
       break;
     case "mais":
-      tela = <Mais />;
+      tela = <Mais sair={sair} />;
       break;
     case "pessoas":
       tela = <Pessoas />;
@@ -180,6 +215,9 @@ function Casca({ rota }: { rota: string }) {
     case "lider":
       tela = <SouLider />;
       break;
+    case "perfil":
+      tela = <Perfil sair={sair} />;
+      break;
     default:
       tela = <Inicio />;
   }
@@ -187,24 +225,28 @@ function Casca({ rota }: { rota: string }) {
   return (
     <div className="casca">
       <header className="topo">
+        <button type="button" className="topo-voltar" onClick={sair} aria-label="Voltar para a página inicial" title="Página inicial">
+          <ChevronLeft size={24} strokeWidth={2.4} aria-hidden />
+        </button>
         <button type="button" className="topo-marca" onClick={() => ir("/inicio")}>
           {v.nome}
         </button>
         <div className="topo-direita">
-          {quem.lider ? (
-            <span className="selo selo-lider">Líder</span>
-          ) : quem.pessoa ? (
-            <span className="selo">{quem.pessoa.nome.split(" ")[0]}</span>
-          ) : null}
           <span className={`conexao${online ? " conexao-on" : ""}`} title={online ? "Conectado" : "Sem conexão: o que você fizer é enviado quando voltar"} />
+          <button type="button" className="topo-perfil" onClick={() => ir("/perfil")} aria-label="Meu perfil" title="Meu perfil">
+            {quem.lider && <span className="topo-selo">Líder</span>}
+            {quem.pessoa && quem.eu ? (
+              <Avatar nome={quem.pessoa.nome} foto={v.perfis.get(quem.eu)?.foto} />
+            ) : (
+              <span className="avatar avatar-icone">{quem.lider ? <Crown size={17} aria-hidden /> : <UserRound size={17} aria-hidden />}</span>
+            )}
+          </button>
         </div>
       </header>
       {convite === false && !quem.lider && (
-        <div className="faixa faixa-erro">Seu link não vale mais. Peça um link novo para o líder.</div>
+        <div className="faixa faixa-erro">Seu acesso mudou. Entre de novo com o seu nome e a senha, ou peça um link novo para o líder.</div>
       )}
-      {!m.temConfiguracao() && (
-        <div className="faixa">Buscando os dados da célula… Se demorar, confira a internet.</div>
-      )}
+      {!configurada && <div className="faixa">Buscando os dados da célula… Se demorar, confira a internet.</div>}
       {tela}
       <nav className="abas" aria-label="Seções">
         {ABAS.map((a) => (

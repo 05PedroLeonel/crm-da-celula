@@ -19,7 +19,7 @@ import {
 import { useState } from "react";
 import * as A from "../lib/armazenamento.ts";
 import { abrirSemana } from "../lib/acoes.ts";
-import { valor } from "../lib/doc.ts";
+import { registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeAniversario, pendencias } from "../lib/mensagem.ts";
 import {
   aniversariantes,
@@ -246,15 +246,15 @@ function Atalho({ icone: I, titulo, texto, onClick }: { icone: typeof Users; tit
   );
 }
 
-/** Quem abriu o link da célula sem ser líder nem ter o link pessoal. */
+/** Quem abriu a célula sem entrar como ninguém. */
 function SoOlhando() {
   const { ir } = useCelula();
   return (
     <Cartao>
-      <h2 className="cartao-titulo">Você ainda não entrou</h2>
+      <h2 className="cartao-titulo">Você está só olhando</h2>
       <p className="dica">
-        Este é o link geral da célula. Para preencher a sua função, abra pelo seu <strong>link pessoal</strong>: o
-        líder manda ele no seu WhatsApp e ele já entra com o seu nome.
+        Para editar a sua parte, volte na página inicial (no <strong>‹</strong> lá em cima) e entre com o nome da célula, o seu nome e a senha
+        da sala. Também dá para abrir pelo link pessoal que o líder mandar.
       </p>
       <Botao icone={KeyRound} onClick={() => ir("/lider")}>
         Sou líder
@@ -270,14 +270,23 @@ function PrimeirosPassos() {
   const [oculto, setOculto] = useState(() => A.ler<boolean>(chaveOculto, true) === true);
   const pessoas = [...v.pessoas.values()].filter((p) => p.ativo && p.cargo !== "visitante");
   const semWhats = pessoas.filter((p) => !p.whats.trim()).length;
-  const semLink = pessoas.filter((p) => !p.chave).length;
   const funcoesSemResp = v.funcoes.filter((f) => !f.resp.length).length;
-  const senhaTrocada = !!valor<number>(m.doc(m.t.cfg), "senhaTrocadaEm");
+  const temSala = !!registroDe(m, "sala");
+  const lideres = [...v.pessoas.entries()].filter(([, p]) => p.ativo && (p.cargo === "lider" || p.cargo === "lt"));
+  const lideresSemSenha = lideres.filter(([id]) => !registroDe(m, id)).length;
   const passos = [
     {
-      feito: senhaTrocada,
-      titulo: "Troque a senha de líder provisória",
-      texto: senhaTrocada ? "Senha trocada." : "Coloque uma senha sua em Configurações.",
+      feito: lideres.length > 0 && lideresSemSenha === 0,
+      titulo: "Crie a senha de cada líder e LT",
+      texto: lideresSemSenha
+        ? `${lideresSemSenha} sem senha. Com ela cada um entra pela página inicial com o próprio nome.`
+        : "Todos os líderes e LTs têm senha.",
+      rota: "/config",
+    },
+    {
+      feito: temSala,
+      titulo: "Crie a senha da sala para os membros",
+      texto: temSala ? "Senha da sala criada. Mande no grupo em Configurações." : "Os membros entram com o nome da célula, o próprio nome e essa senha.",
       rota: "/config",
     },
     {
@@ -291,12 +300,6 @@ function PrimeirosPassos() {
       titulo: "Defina os responsáveis de cada função",
       texto: funcoesSemResp ? `${funcoesSemResp} ${funcoesSemResp === 1 ? "função está" : "funções estão"} sem responsável.` : "Todas as funções têm responsável.",
       rota: "/funcoes",
-    },
-    {
-      feito: pessoas.length > 0 && semLink === 0,
-      titulo: "Mande o link pessoal de cada um",
-      texto: semLink ? `${pessoas.length - semLink} de ${pessoas.length} já têm link. É por ele que cada um entra e edita a sua função.` : "Todos já têm o link pessoal.",
-      rota: "/convites",
     },
     {
       feito: v.semanas.length > 0,

@@ -1,9 +1,10 @@
-import { Download, KeyRound, Plus, Upload, X } from "lucide-react";
+import { Download, Eye, EyeOff, KeyRound, Plus, Trash2, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { baixarJson, gerarConvite, linkDaCelula, novoId, salvarConfig, serEstaPessoa } from "../lib/acoes.ts";
-import { linkCompartilhar } from "../lib/mensagem.ts";
-import { DIAS, hojeISO, horaValida, type Padrao } from "../lib/modelo.ts";
-import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Secao, Seletor, Tela, Vazio } from "../ui/comum.tsx";
+import { baixarJson, enderecoBase, gerarConvite, linkDaCelula, novoId, salvarConfig, serEstaPessoa } from "../lib/acoes.ts";
+import { CARGOS_COM_SENHA, definirSenhaDaPessoa, definirSenhaDaSala, nomeDeEntrada, registroDe, tirarSenhaDaPessoa, tirarSenhaDaSala } from "../lib/gestao.ts";
+import { linkCompartilhar, linkWhats } from "../lib/mensagem.ts";
+import { DIAS, hojeISO, horaValida, nomeCargo, primeiroNome, type Padrao } from "../lib/modelo.ts";
+import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 export function Configuracoes() {
@@ -16,6 +17,8 @@ export function Configuracoes() {
     );
   return (
     <Tela titulo="Configurações" subtitulo={v.nome} voltar={() => ir("/mais")}>
+      <SenhaDaSala />
+      <SenhasPorPessoa />
       <EuSou />
       <NomeEPadrao />
       <LinkDaCelula />
@@ -163,6 +166,203 @@ function LinkDaCelula() {
   );
 }
 
+function textoDeEntrada(celula: string, nome: string, senha: string): string {
+  return [
+    "Agora a nossa célula está organizada no site:",
+    enderecoBase(),
+    "",
+    "Toque em “Entrar na minha célula” e use:",
+    `• Nome da célula: ${celula}`,
+    `• Seu nome: ${nome}`,
+    `• Senha: ${senha}`,
+  ].join("\n");
+}
+
+function SenhaDaSala() {
+  const { m } = useCelula();
+  const acao = useAcao();
+  const r = registroDe(m, "sala");
+  const [ver, setVer] = useState(false);
+  const [nova, setNova] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const celula = nomeDeEntrada(m);
+  const salvar = async () => {
+    if (nova === null) return;
+    setSalvando(true);
+    await acao(async () => {
+      await definirSenhaDaSala(m, nova);
+      setNova(null);
+    }, "Senha da sala salva");
+    setSalvando(false);
+  };
+  return (
+    <Secao
+      titulo="Senha da sala (membros)"
+      dica={`Os membros entram com o nome da célula (“${celula}”), o próprio nome e esta senha. Líder, LT, núcleo e braço direito usam a senha deles.`}
+    >
+      <Cartao>
+        {r && nova === null ? (
+          <>
+            <div className="linha-item">
+              <div>
+                <div className="dica">Senha da sala</div>
+                <strong className="senha-texto">{ver ? r.senha : "••••••••"}</strong>
+              </div>
+              <Botao pequeno tipo="fantasma" icone={ver ? EyeOff : Eye} titulo={ver ? "Esconder" : "Ver a senha"} onClick={() => setVer(!ver)} />
+            </div>
+            <div className="botoes">
+              <BotaoWhats pequeno href={linkCompartilhar(textoDeEntrada(celula, "o seu nome", r.senha))}>
+                Mandar no grupo
+              </BotaoWhats>
+              <Botao pequeno icone={KeyRound} onClick={() => setNova("")}>
+                Trocar
+              </Botao>
+              <Botao
+                pequeno
+                tipo="fantasma"
+                icone={Trash2}
+                onClick={() => confirm("Tirar a senha da sala? Os membros não vão mais conseguir entrar por ela.") && acao(() => tirarSenhaDaSala(m), "Senha da sala tirada")}
+              >
+                Tirar
+              </Botao>
+            </div>
+          </>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void salvar();
+            }}
+          >
+            <Campo rotulo={r ? "Nova senha da sala" : "Criar a senha da sala (mínimo 6 caracteres)"} valor={nova ?? ""} mudar={setNova} placeholder="Ex.: soma2027" autoComplete="off" />
+            <div className="botoes">
+              <Botao tipo="primario" submit desativado={(nova ?? "").replace(/\s+/g, "").length < 6 || salvando}>
+                {salvando ? "Salvando…" : "Salvar"}
+              </Botao>
+              {r && (
+                <Botao tipo="fantasma" onClick={() => setNova(null)}>
+                  Cancelar
+                </Botao>
+              )}
+            </div>
+          </form>
+        )}
+      </Cartao>
+    </Secao>
+  );
+}
+
+function SenhasPorPessoa() {
+  const { m, v } = useCelula();
+  const acao = useAcao();
+  const [editando, setEditando] = useState<string | null>(null);
+  const [senha, setSenha] = useState("");
+  const [vendo, setVendo] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+  const celula = nomeDeEntrada(m);
+  const pessoas = [...v.pessoas.entries()]
+    .filter(([, p]) => p.ativo && CARGOS_COM_SENHA.has(p.cargo))
+    .sort((a, b) => a[1].nome.localeCompare(b[1].nome));
+  const alvo = editando ? v.pessoas.get(editando) : null;
+  return (
+    <Secao
+      titulo="Senhas por pessoa"
+      dica="Quem não é membro (líder, LT, núcleo, braço direito) entra com a própria senha. Líder e LT entram com acesso total. Você vê, troca e tira a senha de cada um."
+    >
+      {pessoas.length ? (
+        <div className="lista">
+          {pessoas.map(([id, p]) => {
+            const r = registroDe(m, id);
+            return (
+              <Cartao key={id}>
+                <div className="linha-icone">
+                  <Avatar nome={p.nome} foto={v.perfis.get(id)?.foto} />
+                  <div className="cresce">
+                    <div className="linha-item">
+                      <strong>{p.nome}</strong>
+                      {r ? <Tag cor="verde">tem senha</Tag> : <Tag cor="amarela">sem senha</Tag>}
+                    </div>
+                    <div className="dica">
+                      {nomeCargo(p.cargo)}
+                      {r ? ` · entra como “${r.nome}”` : ""}
+                      {r && vendo === id ? ` · senha: ${r.senha}` : ""}
+                    </div>
+                  </div>
+                </div>
+                <div className="botoes">
+                  <Botao
+                    pequeno
+                    icone={KeyRound}
+                    onClick={() => {
+                      setEditando(id);
+                      setSenha("");
+                    }}
+                  >
+                    {r ? "Trocar" : "Criar senha"}
+                  </Botao>
+                  {r && (
+                    <>
+                      <Botao pequeno tipo="fantasma" icone={vendo === id ? EyeOff : Eye} titulo={vendo === id ? "Esconder" : "Ver a senha"} onClick={() => setVendo(vendo === id ? null : id)} />
+                      {p.whats ? (
+                        <BotaoWhats pequeno href={linkWhats(p.whats, textoDeEntrada(celula, r.nome, r.senha))}>
+                          Mandar
+                        </BotaoWhats>
+                      ) : (
+                        <BotaoCopiar pequeno texto={textoDeEntrada(celula, r.nome, r.senha)} rotulo="Copiar" />
+                      )}
+                      <Botao
+                        pequeno
+                        tipo="fantasma"
+                        icone={Trash2}
+                        titulo="Tirar a senha"
+                        onClick={() =>
+                          confirm(`Tirar a senha de ${primeiroNome(p.nome)}? Ela não vai mais conseguir entrar por nome e senha.`) &&
+                          acao(() => tirarSenhaDaPessoa(m, id), "Senha tirada")
+                        }
+                      />
+                    </>
+                  )}
+                </div>
+              </Cartao>
+            );
+          })}
+        </div>
+      ) : (
+        <Vazio>Ninguém com cargo de líder, LT, núcleo ou braço direito ainda.</Vazio>
+      )}
+      {editando && alvo && (
+        <Folha
+          titulo={`Senha de ${primeiroNome(alvo.nome)}`}
+          fechar={() => setEditando(null)}
+          rodape={
+            <Botao
+              tipo="primario"
+              largo
+              desativado={senha.replace(/\s+/g, "").length < 6 || salvando}
+              onClick={async () => {
+                setSalvando(true);
+                await acao(async () => {
+                  await definirSenhaDaPessoa(m, editando, senha);
+                  setEditando(null);
+                }, "Senha salva");
+                setSalvando(false);
+              }}
+            >
+              {salvando ? "Salvando…" : "Salvar senha"}
+            </Botao>
+          }
+        >
+          <p className="dica">
+            {primeiroNome(alvo.nome)} vai entrar com: célula “{celula}”, nome “{registroDe(m, editando)?.nome ?? alvo.nome}” e esta senha.
+            {alvo.cargo === "lider" || alvo.cargo === "lt" ? " Como é líder/LT, entra com acesso total." : ""}
+          </p>
+          <Campo rotulo="Senha (mínimo 6 caracteres)" valor={senha} mudar={setSenha} autoComplete="off" autoFocus />
+        </Folha>
+      )}
+    </Secao>
+  );
+}
+
 function Senhas() {
   const { m } = useCelula();
   const acao = useAcao();
@@ -170,7 +370,7 @@ function Senhas() {
   const [outra, setOutra] = useState("");
   const curta = (s: string) => s.replace(/\s+/g, "").length < 8;
   return (
-    <Secao titulo="Senhas de líder" dica={`A célula tem ${m.quantidadeSenhas()} senha(s) de líder. Cada líder pode ter a sua. Use 8 letras ou mais; maiúsculas, acentos e espaços não contam.`}>
+    <Secao titulo="Senha do botão “Sou líder”" dica={`Senha antiga, usada no Mais → Sou líder (a célula tem ${m.quantidadeSenhas()}). Para entrar pela página inicial, use as senhas por pessoa, acima.`}>
       <Cartao>
         <Campo rotulo="Trocar a minha senha" tipo="password" valor={nova} mudar={setNova} autoComplete="new-password" />
         <Botao
@@ -217,7 +417,7 @@ function Backup() {
     >
       <Cartao>
         <div className="botoes">
-          <Botao icone={Download} onClick={() => baixarJson(`crm-celula-${hojeISO()}.json`, m.exportarBackup())}>
+          <Botao icone={Download} onClick={() => baixarJson(`gestao-celula-${hojeISO()}.json`, m.exportarBackup())}>
             Baixar cópia
           </Botao>
           <Botao icone={Upload} onClick={() => arquivo.current?.click()}>

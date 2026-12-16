@@ -26,6 +26,7 @@ import {
 import * as C from "./crypto.ts";
 import { agora, atrasado, docValido, mesclar, revisao, valor, type Doc } from "./doc.ts";
 import { abrirEnvelope, envelopeValido, LIMITE_ENVELOPE, selar, verificarEnvelope, type Envelope } from "./envelope.ts";
+import { TOPICO_ACESSO } from "./acesso.ts";
 import { Relay, RELAYS_PADRAO } from "./relay.ts";
 import { classificar, TIPOS_LIDER, TIPOS_SO_LIDERES, topicos, type Classificado, type Topicos } from "./topicos.ts";
 
@@ -262,6 +263,7 @@ export class Motor {
   }
 
   private aoConectar(idx: number) {
+    this.republicarAcessos(idx);
     this.vistos[idx] = new Set();
     for (const t of [...(this.sujos[idx] ?? [])]) this.agendarReenvio(t, idx, 300 + Math.random() * 700);
     clearTimeout(this.timersAusentes[idx]);
@@ -286,6 +288,41 @@ export class Motor {
       if (c && this.interessa(c)) r.add(t);
     }
     return [...r];
+  }
+
+  // ------------------------------------------------------------------ acessos (entrar por nome e senha)
+
+  /** Os acessos (senha da sala e senhas por pessoa) ficam no doc dos líderes; os aparelhos de líder reenviam. */
+  acessos(): Array<{ chave: string; topico: string; env: unknown }> {
+    const lid = this.docs.get(this.t.lid);
+    const out: Array<{ chave: string; topico: string; env: unknown }> = [];
+    if (!lid) return out;
+    for (const k of Object.keys(lid)) {
+      if (!k.startsWith("acesso:")) continue;
+      const v = lid[k][2] as { topico?: unknown; env?: unknown } | null;
+      if (v && typeof v.topico === "string" && TOPICO_ACESSO.test(v.topico) && v.env) out.push({ chave: k, topico: v.topico, env: v.env });
+    }
+    return out;
+  }
+
+  private republicarAcessos(idx?: number) {
+    if (!this.lider || !this.relay) return;
+    for (const a of this.acessos()) this.relay.publicar(a.topico, JSON.stringify(a.env), { reter: true, somente: idx });
+  }
+
+  /** Publica (retido) uma mensagem avulsa nos relays; carga vazia apaga. */
+  publicarRetido(topico: string, carga: string): void {
+    this.relay?.publicar(topico, carga, { reter: true });
+  }
+
+  /** Grava neste aparelho quem entrou (pelo nome e senha), para valer quando o site abrir a célula. */
+  static guardarEntrada(celulaId: string, dados: { eu?: ChavePessoal | null; lider?: SegredosLider | null }): void {
+    const arm = `c.${celulaId}`;
+    if (dados.eu) A.gravar(`${arm}.eu`, dados.eu);
+    if (dados.lider) {
+      A.gravar(`${arm}.lider`, dados.lider);
+      A.gravar(`${arm}.cofre`, -1);
+    }
   }
 
   // ------------------------------------------------------------------ recebimento

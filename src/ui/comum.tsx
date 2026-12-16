@@ -316,3 +316,9 @@ export function Iniciais({ nome, grande }: { nome: string; grande?: boolean }) {
     </span>
   );
 }
+
+/** Foto da pessoa, ou as iniciais quando ela não colocou foto. */
+export function Avatar({ nome, foto, grande }: { nome: string; foto?: string; grande?: boolean }) {
+  if (foto) return <img className={`avatar${grande ? " avatar-grande" : ""}`} src={foto} alt="" />;
+  return <Iniciais nome={nome} grande={grande} />;
+}

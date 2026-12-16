@@ -1,6 +1,6 @@
-import { CircleCheck, Circle, GraduationCap, Pencil, Play, Plus, Trash2 } from "lucide-react";
+import { CircleCheck, Circle, GraduationCap, Pencil, Play, Plus, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { aulasAssistidas, marcarAssistida, novoId, salvarAula, salvarCurso, salvarPalavra } from "../lib/acoes.ts";
+import { aulasAssistidas, favoritar, favoritas, marcarAssistida, novoId, salvarAula, salvarCurso, salvarPalavra } from "../lib/acoes.ts";
 import { dataLonga, dataValida, hojeISO, type Aula, type Curso, type Palavra } from "../lib/modelo.ts";
 import { Botao, Campo, Cartao, Folha, Secao, Seletor, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
@@ -37,8 +37,10 @@ export function Biblioteca() {
 }
 
 function Palavras() {
-  const { v, quem } = useCelula();
+  const { m, v, quem } = useCelula();
+  const acao = useAcao();
   const [editando, setEditando] = useState<{ id: string; p: Palavra } | null>(null);
+  const favs = favoritas(m);
   return (
     <>
       <Secao
@@ -66,6 +68,18 @@ function Palavras() {
                   </div>
                   <div className="botoes-mini">
                     {p.link && <Assistir link={p.link} />}
+                    {quem.eu && (
+                      <button
+                        type="button"
+                        className={`estrela${favs.has(p.id) ? " estrela-on" : ""}`}
+                        aria-pressed={favs.has(p.id)}
+                        aria-label={favs.has(p.id) ? "Tirar das favoritas" : "Guardar nas favoritas"}
+                        title={favs.has(p.id) ? "Tirar das favoritas" : "Guardar nas favoritas"}
+                        onClick={() => acao(() => favoritar(m, p.id, !favs.has(p.id)), favs.has(p.id) ? undefined : "Guardada no seu perfil")}
+                      >
+                        <Star size={20} aria-hidden />
+                      </button>
+                    )}
                     {quem.midia && <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar" onClick={() => setEditando({ id: p.id, p })} />}
                   </div>
                 </div>
