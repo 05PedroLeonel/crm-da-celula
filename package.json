@@ -1,0 +1,30 @@
+{
+  "name": "crm-da-celula",
+  "private": true,
+  "type": "module",
+  "description": "CRM da célula: funções, organização da semana, pessoas, discipulado, agenda, palavras e cursos.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 4331 --strictPort",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 4332 --strictPort",
+    "typecheck": "tsc -b",
+    "test": "node --test tests/nucleo.test.ts",
+    "test:rede": "node tests/rede.integracao.ts",
+    "celula": "node scripts/criar-celula.ts"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@fontsource-variable/outfit": "5.3.0",
+    "lucide-react": "1.17.0",
+    "mqtt": "5.15.1",
+    "react": "19.2.6",
+    "react-dom": "19.2.6"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.15",
+    "@types/react-dom": "19.2.3",
+    "@vitejs/plugin-react": "6.0.2",
+    "typescript": "6.0.3",
+    "vite": "8.4.0"
+  }
+}

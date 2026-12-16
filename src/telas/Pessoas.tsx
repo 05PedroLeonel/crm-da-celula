@@ -1,0 +1,260 @@
+import { Cake, Link, Pencil, Phone, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
+import { useState } from "react";
+import { apagarPessoa, gerarConvite, linkConvite, novoId, salvarPessoa } from "../lib/acoes.ts";
+import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
+import { CARGOS, dataCurta, nomeCargo, type Cargo, type Pessoa } from "../lib/modelo.ts";
+import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Iniciais, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { useAcao, useCelula } from "../ui/contexto.tsx";
+
+const ORDEM_CARGO: Record<Cargo, number> = { lider: 0, lt: 1, nucleo: 2, braco: 3, membro: 4, visitante: 5 };
+const COR_CARGO: Record<Cargo, "azul" | "roxa" | "verde" | "amarela" | "neutra"> = {
+  lider: "azul",
+  lt: "azul",
+  nucleo: "roxa",
+  braco: "verde",
+  membro: "neutra",
+  visitante: "amarela",
+};
+
+/** "MM-DD" -> "DD/MM" */
+const anivParaTela = (a: string) => (/^\d{2}-\d{2}$/.test(a) ? `${a.slice(3)}/${a.slice(0, 2)}` : "");
+/** "DD/MM" -> "MM-DD" (ou "" se inválido) */
+function anivDaTela(t: string): string {
+  const m = /^(\d{1,2})\/(\d{1,2})$/.exec(t.trim());
+  if (!m) return "";
+  const d = Number(m[1]);
+  const mes = Number(m[2]);
+  if (d < 1 || d > 31 || mes < 1 || mes > 12) return "";
+  return `${String(mes).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+export function Pessoas() {
+  const { v, quem, ir } = useCelula();
+  const [busca, setBusca] = useState("");
+  const [nova, setNova] = useState(false);
+  const [verInativos, setVerInativos] = useState(false);
+  const termo = busca.trim().toLowerCase();
+  const lista = [...v.pessoas.entries()]
+    .filter(([, p]) => (verInativos ? !p.ativo : p.ativo))
+    .filter(([, p]) => !termo || p.nome.toLowerCase().includes(termo))
+    .sort((a, b) => ORDEM_CARGO[a[1].cargo] - ORDEM_CARGO[b[1].cargo] || a[1].nome.localeCompare(b[1].nome));
+  const inativos = [...v.pessoas.values()].filter((p) => !p.ativo).length;
+  const funcoesDe = (id: string) => v.funcoes.filter((f) => f.resp.includes(id)).map((f) => f.nome);
+  return (
+    <Tela
+      titulo="Pessoas"
+      subtitulo={`${[...v.pessoas.values()].filter((p) => p.ativo).length} na célula`}
+      voltar={() => ir("/mais")}
+      acoes={
+        quem.lider && (
+          <Botao pequeno tipo="primario" icone={UserPlus} onClick={() => setNova(true)}>
+            Pessoa
+          </Botao>
+        )
+      }
+    >
+      <label className="busca">
+        <Search size={18} aria-hidden />
+        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar pelo nome" aria-label="Buscar pelo nome" />
+      </label>
+      {lista.length ? (
+        <div className="lista">
+          {lista.map(([id, p]) => {
+            const fs = funcoesDe(id);
+            const podeAbrir = quem.veCadastro || quem.eu === id;
+            return (
+              <Cartao key={id} onClick={podeAbrir ? () => ir(`/pessoa/${id}`) : undefined}>
+                <div className="linha-icone">
+                  <Iniciais nome={p.nome} />
+                  <div className="cresce">
+                    <div className="linha-item">
+                      <strong>{p.nome}</strong>
+                      <Tag cor={COR_CARGO[p.cargo]}>{nomeCargo(p.cargo)}</Tag>
+                    </div>
+                    <div className="dica">
+                      {fs.length ? fs.join(", ") : "Sem função fixa"}
+                      {p.aniv ? ` · 🎂 ${anivParaTela(p.aniv)}` : ""}
+                    </div>
+                  </div>
+                </div>
+              </Cartao>
+            );
+          })}
+        </div>
+      ) : (
+        <Vazio>{termo ? "Ninguém com esse nome." : "Ninguém cadastrado ainda."}</Vazio>
+      )}
+      {quem.lider && inativos > 0 && (
+        <div className="rodape-tela">
+          <Botao tipo="fantasma" onClick={() => setVerInativos(!verInativos)}>
+            {verInativos ? "Ver quem está ativo" : `Ver ${inativos} que saíram`}
+          </Botao>
+        </div>
+      )}
+      {nova && <EditarPessoa id={novoId()} fechar={() => setNova(false)} aoCriar={(id) => ir(`/pessoa/${id}`)} />}
+    </Tela>
+  );
+}
+
+function EditarPessoa({ id, inicial, fechar, aoCriar }: { id: string; inicial?: Pessoa; fechar: () => void; aoCriar?: (id: string) => void }) {
+  const { m } = useCelula();
+  const acao = useAcao();
+  const [nome, setNome] = useState(inicial?.nome ?? "");
+  const [whats, setWhats] = useState(inicial?.whats ?? "");
+  const [aniv, setAniv] = useState(anivParaTela(inicial?.aniv ?? ""));
+  const [cargo, setCargo] = useState<Cargo>(inicial?.cargo ?? "membro");
+  const [obs, setObs] = useState(inicial?.obs ?? "");
+  const anivOk = !aniv.trim() || !!anivDaTela(aniv);
+  return (
+    <Folha
+      titulo={inicial ? "Editar pessoa" : "Nova pessoa"}
+      fechar={fechar}
+      rodape={
+        <Botao
+          tipo="primario"
+          largo
+          desativado={!nome.trim() || !anivOk}
+          onClick={() =>
+            acao(() => {
+              salvarPessoa(m, id, { nome: nome.trim(), whats: whats.trim(), aniv: anivDaTela(aniv), cargo, obs: obs.trim() });
+              fechar();
+              if (!inicial) aoCriar?.(id);
+            }, "Salvo")
+          }
+        >
+          Salvar
+        </Botao>
+      }
+    >
+      <Campo rotulo="Nome" valor={nome} mudar={setNome} autoFocus />
+      <Campo rotulo="WhatsApp" valor={whats} mudar={setWhats} inputMode="tel" placeholder="(31) 99999-9999" />
+      <Campo rotulo="Aniversário (dia/mês)" valor={aniv} mudar={setAniv} placeholder="25/03" inputMode="numeric" dica={anivOk ? undefined : "Use dia/mês, ex.: 25/03"} max={5} />
+      <Seletor rotulo="Cargo" valor={cargo} mudar={setCargo} opcoes={CARGOS.map((c) => ({ valor: c.id, nome: `${c.nome} — ${c.descricao}` }))} />
+      <Campo rotulo="Observações (só quem vê o cadastro)" valor={obs} mudar={setObs} multilinha linhas={2} />
+    </Folha>
+  );
+}
+
+export function PessoaDetalhe({ id }: { id: string }) {
+  const { m, v, quem, ir } = useCelula();
+  const acao = useAcao();
+  const [editando, setEditando] = useState(false);
+  const p = v.pessoas.get(id);
+  if (!p || !(quem.veCadastro || quem.eu === id))
+    return (
+      <Tela titulo="Pessoa" voltar={() => ir("/pessoas")}>
+        <Vazio>Pessoa não encontrada.</Vazio>
+      </Tela>
+    );
+  const funcoes = v.funcoes.filter((f) => f.resp.includes(id));
+  const discipulador = p.discipulador ? v.pessoas.get(p.discipulador)?.nome : null;
+  const link = quem.lider ? linkConvite(m, id) : null;
+  const semanasComPresenca = quem.lider ? v.semanas.filter((s) => v.presenca(s.id).presentes.length > 0).slice(0, 8) : [];
+  const veio = semanasComPresenca.filter((s) => v.presenca(s.id).presentes.includes(id)).length;
+
+  return (
+    <Tela
+      titulo={p.nome}
+      subtitulo={nomeCargo(p.cargo)}
+      voltar={() => ir("/pessoas")}
+      acoes={quem.lider && <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar" onClick={() => setEditando(true)} />}
+    >
+      <Cartao>
+        <div className="cab-info">
+          {p.whats && (
+            <span>
+              <Phone size={15} aria-hidden /> {p.whats}
+            </span>
+          )}
+          {p.aniv && (
+            <span>
+              <Cake size={15} aria-hidden /> {anivParaTela(p.aniv)}
+            </span>
+          )}
+          <span>Funções: {funcoes.length ? funcoes.map((f) => f.nome).join(", ") : "nenhuma fixa"}</span>
+          <span>Discipulador: {discipulador ?? "ninguém ainda"}</span>
+          {p.obs && <span className="texto-quebra dica">{p.obs}</span>}
+          {!p.ativo && <Tag cor="amarela">Saiu da célula</Tag>}
+        </div>
+        {p.whats && (
+          <div className="botoes">
+            <BotaoWhats pequeno href={linkWhats(p.whats, "")}>
+              Conversar
+            </BotaoWhats>
+          </div>
+        )}
+      </Cartao>
+
+      {quem.lider && semanasComPresenca.length > 0 && (
+        <Secao titulo="Presença">
+          <Cartao>
+            <p>
+              Veio em <strong>{veio}</strong> das últimas {semanasComPresenca.length} células marcadas.
+            </p>
+            <div className="bolinhas" aria-hidden>
+              {[...semanasComPresenca].reverse().map((s) => (
+                <span key={s.id} title={dataCurta(s.data)} className={`bolinha${v.presenca(s.id).presentes.includes(id) ? " bolinha-sim" : ""}`} />
+              ))}
+            </div>
+          </Cartao>
+        </Secao>
+      )}
+
+      {quem.lider && (
+        <Secao titulo="Link pessoal" dica="É por ele que a pessoa entra com o nome dela e preenche a própria função. Não precisa de senha.">
+          <Cartao>
+            {link ? (
+              <>
+                <div className="botoes">
+                  <BotaoWhats href={p.whats ? linkWhats(p.whats, mensagemDeConvite(v, id, link)) : null}>{p.whats ? "Mandar pelo WhatsApp" : "Sem WhatsApp"}</BotaoWhats>
+                  <BotaoCopiar texto={link} rotulo="Copiar link" />
+                </div>
+                <Botao
+                  pequeno
+                  tipo="fantasma"
+                  icone={RefreshCw}
+                  onClick={() =>
+                    confirm("Trocar o link? O link antigo para de funcionar e o que foi preenchido por ele some.") &&
+                    acao(() => gerarConvite(m, id), "Link novo criado")
+                  }
+                >
+                  Trocar link (cancela o antigo)
+                </Botao>
+              </>
+            ) : (
+              <Botao tipo="primario" icone={Link} onClick={() => acao(() => gerarConvite(m, id), "Link criado")}>
+                Criar link pessoal
+              </Botao>
+            )}
+          </Cartao>
+        </Secao>
+      )}
+
+      {quem.lider && (
+        <div className="rodape-tela botoes">
+          <Botao
+            tipo="fantasma"
+            onClick={() => acao(() => salvarPessoa(m, id, { ativo: !p.ativo }), p.ativo ? "Marcada como fora da célula" : "De volta à célula")}
+          >
+            {p.ativo ? "Saiu da célula" : "Voltou para a célula"}
+          </Botao>
+          <Botao
+            tipo="perigo"
+            icone={Trash2}
+            onClick={() =>
+              confirm(`Apagar ${p.nome} de vez? Some o cadastro, o link e a avaliação.`) &&
+              acao(() => {
+                apagarPessoa(m, id);
+                ir("/pessoas");
+              }, "Apagada")
+            }
+          >
+            Apagar
+          </Botao>
+        </div>
+      )}
+      {editando && <EditarPessoa id={id} inicial={p} fechar={() => setEditando(false)} />}
+    </Tela>
+  );
+}
+

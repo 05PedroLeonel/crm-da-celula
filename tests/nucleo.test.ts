@@ -1,0 +1,232 @@
+// Testes do núcleo (sem rede): rode com `npm test` (Node 22.18+ executa TypeScript direto).
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  abrirAlgumCofre,
+  abrirToken,
+  chavePessoalDoEndereco,
+  cofresDe,
+  linkPessoal,
+  normalizarSenha,
+  tokenDoEndereco,
+} from "../src/lib/celula.ts";
+import * as C from "../src/lib/crypto.ts";
+import { agora, valor, type Doc } from "../src/lib/doc.ts";
+import { criarGenese } from "../src/lib/genese.ts";
+import { aCobrar, linkWhats, mensagemDoGrupo, numeroWhats, pendencias } from "../src/lib/mensagem.ts";
+import {
+  aniversariantes,
+  horaCurta,
+  momentosDoPadrao,
+  montarVisao,
+  PADRAO_INICIAL,
+  permissoesDe,
+  proximoDia,
+  quemNaSemana,
+  somarDias,
+  type Fontes,
+  type Momento,
+} from "../src/lib/modelo.ts";
+
+const SENHA = "Senha De Teste 1";
+
+async function base() {
+  const g = await criarGenese("Célula Soma", [SENHA], {
+    iteracoes: 2_000,
+    pessoas: [
+      { nome: "Pedro", cargo: "lider" },
+      { nome: "Vitória", funcoes: ["lider-funcoes"] },
+      { nome: "Karine", funcoes: ["lanche"] },
+      { nome: "Gustavo", funcoes: ["dinamica"] },
+      { nome: "Maddu", funcoes: ["louvor", "midia"] },
+      { nome: "Julia", funcoes: ["midia"] },
+      { nome: "Nina", funcoes: ["limpeza"] },
+      { nome: "Bia", cargo: "nucleo" },
+      { nome: "Caio" },
+    ],
+  });
+  const id = (nome: string) => g.ids.get(nome) as string;
+  const t = (n: number): Doc[string][0] => n;
+  return { g, id, t };
+}
+
+function fontes(g: Awaited<ReturnType<typeof criarGenese>>, extra: Partial<Fontes> = {}): Fontes {
+  const [cfg, org] = [...g.docs.values()];
+  return { cfg, org, semanas: new Map(), presencas: new Map(), pessoas: new Map(), ...extra };
+}
+
+const entrada = (v: unknown, t = agora(), por = "x"): [number, string, unknown] => [t, por, v];
+
+test("link da célula, senha normalizada e cofre do líder", async () => {
+  const { g } = await base();
+  assert.equal(tokenDoEndereco(`#c=${g.celula.token}&ir=x`), g.celula.token);
+  const c = await abrirToken(g.celula.token);
+  assert.equal(c.id, g.celula.id);
+  assert.equal(normalizarSenha("Sénha De  Teste"), "senhadeteste");
+  const cfg = [...g.docs.values()][0];
+  const r = await abrirAlgumCofre(g.celula, cofresDe(cfg), "senha de teste 1", g.publicas);
+  assert.ok(r, "a senha abre o cofre (sem diferenciar maiúsculas e espaços)");
+  assert.equal(await abrirAlgumCofre(g.celula, cofresDe(cfg), "outra senha", g.publicas), null);
+});
+
+test("link pessoal leva a chave de assinatura da pessoa", async () => {
+  const par = await C.gerarParAssinatura();
+  const link = `#c=abc&eu=${linkPessoal("Pessoa_1", par.priv)}&ir=sem-2026-12-18`;
+  const k = chavePessoalDoEndereco(link);
+  assert.ok(k);
+  assert.equal(k.id, "Pessoa_1");
+  assert.equal(k.priv.d, par.priv.d);
+  const assinante = await C.importarAssinaturaPriv(k.priv);
+  const verif = await C.importarAssinaturaPub(par.pub);
+  const sig = await C.assinar(assinante, new Uint8Array([1, 2, 3]));
+  assert.ok(await C.verificar(verif, sig, new Uint8Array([1, 2, 3])));
+});
+
+test("gênese: funções e pessoas iniciais", async () => {
+  const { g, id } = await base();
+  const v = montarVisao(fontes(g));
+  assert.equal(v.nome, "Célula Soma");
+  assert.deepEqual(
+    v.funcoes.map((f) => f.nome),
+    ["Líder de Funções", "Lanche", "Dinâmica", "Louvor", "Mídia", "Aniversários", "Limpeza"],
+  );
+  assert.deepEqual(v.funcoes.find((f) => f.id === "midia")?.resp.sort(), [id("Maddu"), id("Julia")].sort());
+  assert.equal(v.pessoas.get(id("Pedro"))?.cargo, "lider");
+  const perm = permissoesDe(v);
+  assert.ok(perm.organiza(id("Vitória")), "Líder de Funções organiza");
+  assert.ok(perm.organiza(id("Bia")), "núcleo organiza");
+  assert.ok(!perm.organiza(id("Karine")));
+  assert.ok(perm.midia(id("Julia")));
+});
+
+test("cada um só edita a parte que o cargo ou a função permite", async () => {
+  const { g, id } = await base();
+  const sid = "2026-12-18";
+  const semLider: Doc = {
+    cab: entrada({ data: sid, inicio: "20:00", fim: "22:30", local: "", obs: "" }),
+    ...Object.fromEntries(Object.entries(momentosDoPadrao(PADRAO_INICIAL)).map(([k, v]) => [k, entrada(v)])),
+  };
+  const lanche: Momento = { ...momentosDoPadrao(PADRAO_INICIAL)["m:lanche"] };
+  lanche.linhas = [
+    { rotulo: "organizando", valor: "Karine" },
+    { rotulo: "Tipo do lanche", valor: "Churrasco" },
+  ];
+  const pessoas = new Map<string, Doc>([
+    // Karine (Lanche): a função dela e o momento ligado a ela valem; o louvor não.
+    [
+      id("Karine"),
+      {
+        [`sem:${sid}|f:lanche`]: entrada({ quem: "Karine", detalhes: "" }),
+        [`sem:${sid}|m:lanche`]: entrada(lanche),
+        [`sem:${sid}|f:louvor`]: entrada({ quem: "Karine invadindo", detalhes: "" }),
+        [`sem:${sid}|cab`]: entrada({ data: sid, inicio: "19:00", fim: "23:00", local: "Casa da Karine", obs: "" }),
+      },
+    ],
+    // Bia (núcleo): muda o cabeçalho e os responsáveis da dinâmica.
+    [
+      id("Bia"),
+      {
+        [`sem:${sid}|cab`]: entrada({ data: sid, inicio: "20:30", fim: "22:30", local: "Casa da Bia", obs: "" }),
+        [`org|fx:dinamica`]: entrada([id("Caio")]),
+      },
+    ],
+    // Caio (membro sem função): nada vale.
+    [id("Caio"), { [`sem:${sid}|f:limpeza`]: entrada({ quem: "Caio", detalhes: "" }) }],
+  ]);
+  const v = montarVisao(fontes(g, { semanas: new Map([[sid, semLider]]), pessoas }));
+  const s = v.semana(sid);
+  assert.equal(s.funcoes.get("lanche")?.quem, "Karine");
+  assert.equal(s.funcoes.has("louvor"), false, "Karine não mexe no louvor");
+  assert.equal(s.funcoes.has("limpeza"), false, "Caio não tem a função");
+  assert.equal(s.cab.local, "Casa da Bia", "núcleo muda o cabeçalho; Karine não");
+  assert.equal(s.cab.inicio, "20:30");
+  assert.equal(s.momentos.find((m) => m.id === "lanche")?.linhas[1].valor, "Churrasco");
+  assert.equal(s.autores.get("f:lanche"), id("Karine"));
+  assert.deepEqual(v.funcoes.find((f) => f.id === "dinamica")?.resp, [id("Caio")], "núcleo troca responsáveis");
+  // Agora Caio é da dinâmica: pode preencher a dele.
+  pessoas.set(id("Caio"), { [`sem:${sid}|f:dinamica`]: entrada({ quem: "Caio", detalhes: "quebra-gelo" }) });
+  const v2 = montarVisao(fontes(g, { semanas: new Map([[sid, semLider]]), pessoas }));
+  assert.equal(v2.semana(sid).funcoes.get("dinamica")?.detalhes, "quebra-gelo");
+  assert.equal(quemNaSemana(v2, v2.semana(sid), "limpeza"), "Nina", "sem preencher, aparecem os responsáveis fixos");
+});
+
+test("o mais novo vence, e pessoa desativada não vale", async () => {
+  const { g, id } = await base();
+  const sid = "2026-12-18";
+  const velho = agora() - 10_000;
+  const semLider: Doc = { [`f:lanche`]: entrada({ quem: "Pedro trocou", detalhes: "" }) };
+  const pessoas = new Map<string, Doc>([[id("Karine"), { [`sem:${sid}|f:lanche`]: entrada({ quem: "Karine", detalhes: "" }, velho) }]]);
+  const v = montarVisao(fontes(g, { semanas: new Map([[sid, semLider]]), pessoas }));
+  assert.equal(v.semana(sid).funcoes.get("lanche")?.quem, "Pedro trocou");
+  // Karine escreve depois: vence.
+  pessoas.set(id("Karine"), { [`sem:${sid}|f:lanche`]: entrada({ quem: "Karine de novo", detalhes: "" }) });
+  assert.equal(montarVisao(fontes(g, { semanas: new Map([[sid, semLider]]), pessoas })).semana(sid).funcoes.get("lanche")?.quem, "Karine de novo");
+  // Desativada pelos líderes: some.
+  const org = { ...[...g.docs.values()][1] };
+  const k = org[`p:${id("Karine")}`];
+  org[`p:${id("Karine")}`] = entrada({ ...(k[2] as object), ativo: false });
+  const v3 = montarVisao({ ...fontes(g, { semanas: new Map([[sid, semLider]]), pessoas }), org });
+  assert.equal(v3.semana(sid).funcoes.get("lanche")?.quem, "Pedro trocou");
+});
+
+test("mensagem do grupo no formato da célula, pendências e cobrança", async () => {
+  const { g, id } = await base();
+  const sid = "2026-12-18";
+  const momentos = momentosDoPadrao(PADRAO_INICIAL);
+  momentos["m:lanche"].linhas = [
+    { rotulo: "organizando", valor: "Karine" },
+    { rotulo: "Tipo do lanche", valor: "Churrasco" },
+  ];
+  momentos["m:louvor"].linhas = [
+    { rotulo: "Conduzindo", valor: "Vini, Bernard, Júlia" },
+    { rotulo: "Ministrações", valor: "Gustavo, Vitória, Pedrinho" },
+  ];
+  const semLider: Doc = {
+    cab: entrada({ data: sid, inicio: "20:00", fim: "22:30", local: "", obs: "" }),
+    ...Object.fromEntries(Object.entries(momentos).map(([k, v]) => [k, entrada(v)])),
+    "f:lanche": entrada({ quem: "Karine", detalhes: "" }),
+    "f:dinamica": entrada({ quem: "Gustavo", detalhes: "" }),
+  };
+  const v = montarVisao(fontes(g, { semanas: new Map([[sid, semLider]]) }));
+  const s = v.semana(sid);
+  const msg = mensagemDoGrupo(v, s);
+  assert.match(msg, /^Organização da Célula Sexta \(18\/12\)\n🕗 Início: 20h\n🕙 Término previsto: 22h30\n/);
+  assert.match(msg, /20:00 – 21:30 \| Lanche\norganizando: Karine\nTipo do lanche: Churrasco/);
+  assert.match(msg, /Conduzindo: Vini, Bernard, Júlia\nMinistrações: Gustavo, Vitória, Pedrinho/);
+  assert.match(msg, /22:30 – 22:40 \| Limpeza\nLimpar: a definir/);
+  assert.match(msg, /📋 Funções\nLíder de Funções: Vitória\nLanche: Karine\nDinâmica: Gustavo\nLouvor: Maddu\nMídia: Maddu e Julia\nAniversários: a definir\nLimpeza: Nina/);
+  const p = pendencias(v, s).map((x) => x.nome);
+  assert.ok(p.includes("Limpeza") && p.includes("Louvor") && !p.includes("Lanche"));
+  const cobrar = aCobrar(v, s);
+  const nomes = cobrar.map((c) => v.pessoas.get(c.pessoa)?.nome);
+  assert.ok(nomes.includes("Nina") && nomes.includes("Maddu") && !nomes.includes("Karine"));
+  assert.deepEqual(cobrar.find((c) => c.pessoa === id("Maddu"))?.funcoes.sort(), ["louvor", "midia"]);
+});
+
+test("WhatsApp: número com DDI e link wa.me", () => {
+  assert.equal(numeroWhats("(31) 99876-5432"), "5531998765432");
+  assert.equal(numeroWhats("+55 31 99876-5432"), "5531998765432");
+  assert.equal(numeroWhats("123"), null);
+  assert.equal(linkWhats("31998765432", "Oi, tudo bem?"), "https://wa.me/5531998765432?text=Oi%2C%20tudo%20bem%3F");
+});
+
+test("datas e horas", () => {
+  assert.equal(horaCurta("20:00"), "20h");
+  assert.equal(horaCurta("22:30"), "22h30");
+  assert.equal(proximoDia(5, "2026-12-16"), "2026-12-18", "próxima sexta");
+  assert.equal(proximoDia(3, "2026-12-16"), "2026-12-16", "hoje conta");
+  assert.equal(somarDias("2026-12-30", 3), "2027-01-02");
+});
+
+test("aniversariantes da semana", async () => {
+  const { g, id } = await base();
+  const org = { ...[...g.docs.values()][1] };
+  const k = org[`p:${id("Nina")}`];
+  org[`p:${id("Nina")}`] = entrada({ ...(k[2] as object), aniv: "12-20" });
+  const v = montarVisao({ ...fontes(g), org });
+  const a = aniversariantes(v, "2026-12-16", 7);
+  assert.equal(a.length, 1);
+  assert.equal(a[0].pessoa.nome, "Nina");
+  assert.equal(a[0].data, "2026-12-20");
+  assert.equal(valor<string>(org, "nada"), undefined);
+});

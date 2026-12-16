@@ -1,0 +1,457 @@
+// Ações do CRM. Cada uma decide onde escrever:
+// - aparelho de líder: direto nos documentos da célula;
+// - aparelho de uma pessoa: no documento dela ("<alvo>|<chave>"), que só vale onde ela tem permissão.
+import { b64u, deUtf8, utf8 } from "./b64.ts";
+import { linkPessoal, type ChavePessoal } from "./celula.ts";
+import * as C from "./crypto.ts";
+import { valor } from "./doc.ts";
+import {
+  hojeISO,
+  momentosDoPadrao,
+  montarVisao,
+  permissoesDe,
+  somarDias,
+  type Avaliacao,
+  type Aula,
+  type CabSemana,
+  type Curso,
+  type Evento,
+  type Funcao,
+  type FuncaoSemana,
+  type Momento,
+  type NotaCifrada,
+  type Padrao,
+  type Palavra,
+  type Pessoa,
+  type Presenca,
+  type Visao,
+} from "./modelo.ts";
+import type { Motor } from "./motor.ts";
+
+export type Alvo = "org" | "cal" | "bib" | `sem:${string}`;
+
+export function fontesDe(m: Motor) {
+  return {
+    cfg: m.doc(m.t.cfg),
+    org: m.doc(m.t.org),
+    cal: m.doc(m.t.cal),
+    bib: m.doc(m.t.bib),
+    lid: m.doc(m.t.lid),
+    semanas: m.docsDo("sem"),
+    presencas: m.docsDo("lp"),
+    pessoas: m.docsDo("m"),
+  };
+}
+
+const cacheVisao = new WeakMap<Motor, { versao: number; visao: Visao }>();
+
+/** Visão da célula (refeita só quando algo muda). */
+export function visaoDe(m: Motor): Visao {
+  const c = cacheVisao.get(m);
+  if (c && c.versao === m.versao) return c.visao;
+  const visao = montarVisao(fontesDe(m));
+  cacheVisao.set(m, { versao: m.versao, visao });
+  return visao;
+}
+
+/** Visão nova, sem cache (para usar logo depois de escrever). */
+export function visaoAgora(m: Motor): Visao {
+  return montarVisao(fontesDe(m));
+}
+
+export const novoId = () => C.idAleatorio(6);
+
+function topicoDoAlvo(m: Motor, alvo: Alvo): string {
+  if (alvo.startsWith("sem:")) return m.t.sem(alvo.slice(4));
+  return m.t[alvo as "org" | "cal" | "bib"];
+}
+
+/** Escreve no alvo: líder direto; pessoa pelo próprio documento. */
+export function escreverEm(m: Motor, alvo: Alvo, valores: Record<string, unknown>): void {
+  if (m.lider) {
+    m.escrever(topicoDoAlvo(m, alvo), valores);
+    return;
+  }
+  if (!m.eu) throw new Error("Abra pelo seu link de convite para poder editar.");
+  const meus: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(valores)) meus[`${alvo}|${k}`] = v;
+  m.escrever(m.t.m(m.eu.id), meus);
+}
+
+/** Coisas só da pessoa (ideia, voto, confirmação, notas). */
+function escreverMeu(m: Motor, valores: Record<string, unknown>): void {
+  if (!m.eu) throw new Error("Abra pelo seu link de convite para poder fazer isso.");
+  m.escrever(m.t.m(m.eu.id), valores);
+}
+
+function soLider(m: Motor) {
+  if (!m.lider) throw new Error("Só líderes");
+}
+
+// ------------------------------------------------------------------ quem é quem
+
+export interface Quem {
+  lider: boolean;
+  eu: string | null;
+  pessoa: Pessoa | null;
+  organiza: boolean;
+  midia: boolean;
+  /** funções em que é responsável */
+  funcoes: string[];
+  /** vê dados de contato e cadastro completo */
+  veCadastro: boolean;
+}
+
+export function quemSou(m: Motor, v: Visao): Quem {
+  const perm = permissoesDe(v);
+  const eu = m.eu && m.conviteValido() !== false ? m.eu.id : null;
+  const pessoa = eu ? (v.pessoas.get(eu) ?? null) : null;
+  const lider = !!m.lider;
+  const cargo = eu ? perm.cargo(eu) : null;
+  return {
+    lider,
+    eu,
+    pessoa,
+    organiza: lider || (!!eu && perm.organiza(eu)),
+    midia: lider || (!!eu && perm.midia(eu)),
+    funcoes: eu ? v.funcoes.filter((f) => f.resp.includes(eu)).map((f) => f.id) : [],
+    veCadastro: lider || cargo === "nucleo" || cargo === "braco" || cargo === "lt" || cargo === "lider",
+  };
+}
+
+// ------------------------------------------------------------------ pessoas e convites
+
+export function salvarPessoa(m: Motor, id: string, dados: Partial<Pessoa>): void {
+  soLider(m);
+  const atual = valor<Pessoa>(m.doc(m.t.org), `p:${id}`);
+  const p: Pessoa = {
+    nome: "",
+    whats: "",
+    aniv: "",
+    cargo: "membro",
+    chave: null,
+    discipulador: null,
+    ativo: true,
+    obs: "",
+    criadoEm: Date.now(),
+    ...(atual ?? {}),
+    ...dados,
+  };
+  m.escrever(m.t.org, { [`p:${id}`]: p });
+}
+
+export function apagarPessoa(m: Motor, id: string): void {
+  soLider(m);
+  m.escrever(m.t.org, { [`p:${id}`]: null });
+  m.escrever(m.t.lid, { [`cv:${id}`]: null, [`av:${id}`]: null });
+}
+
+/** Chave do convite guardada para os líderes (para reenviar o link). */
+export function chaveDoConvite(m: Motor, id: string): JsonWebKey | null {
+  const k = valor<JsonWebKey>(m.doc(m.t.lid), `cv:${id}`);
+  const p = valor<Pessoa>(m.doc(m.t.org), `p:${id}`);
+  if (!k?.d || !p?.chave?.x || p.chave.x !== k.x) return null;
+  return k;
+}
+
+/** Cria (ou troca, revogando o anterior) o convite de uma pessoa. */
+export async function gerarConvite(m: Motor, id: string): Promise<JsonWebKey> {
+  soLider(m);
+  const par = await C.gerarParAssinatura();
+  salvarPessoa(m, id, { chave: par.pub });
+  m.escrever(m.t.lid, { [`cv:${id}`]: par.priv });
+  return par.priv;
+}
+
+/** Endereço do site sem o "#..." */
+export function enderecoBase(): string {
+  if (typeof location === "undefined") return "https://05pedroleonel.github.io/crm-da-celula/";
+  return location.origin + location.pathname;
+}
+
+export function linkDaCelula(m: Motor, extra = "", base = enderecoBase()): string {
+  return `${base}#c=${m.celula.token}${extra}`;
+}
+
+/** Link pessoal (entra já como a pessoa). null = ainda sem convite. */
+export function linkConvite(m: Motor, id: string, extra = "", base = enderecoBase()): string | null {
+  const k = chaveDoConvite(m, id);
+  return k ? linkDaCelula(m, `&eu=${linkPessoal(id, k)}${extra}`, base) : null;
+}
+
+/** Líder diz "este aparelho também sou eu" (para escrever ideias, notas e confirmações). */
+export async function serEstaPessoa(m: Motor, id: string): Promise<boolean> {
+  const k = chaveDoConvite(m, id);
+  if (!k) return false;
+  const eu: ChavePessoal = { id, priv: k };
+  await m.definirPessoa(eu);
+  return true;
+}
+
+// ------------------------------------------------------------------ funções
+
+export function salvarFuncao(m: Motor, id: string, dados: Partial<Funcao> | null): void {
+  soLider(m);
+  if (!dados) {
+    m.escrever(m.t.org, { [`f:${id}`]: null });
+    return;
+  }
+  const atual = valor<Funcao>(m.doc(m.t.org), `f:${id}`);
+  const v = visaoDe(m);
+  const respAtual = v.funcoes.find((f) => f.id === id)?.resp ?? atual?.resp ?? [];
+  m.escrever(m.t.org, {
+    [`f:${id}`]: { nome: "", ordem: 99, tipo: "comum", ...(atual ?? {}), resp: respAtual, ...dados },
+  });
+}
+
+/** Troca os responsáveis fixos de uma função (líder, núcleo ou Líder de Funções). */
+export function definirResponsaveis(m: Motor, fid: string, resp: string[]): void {
+  if (m.lider) salvarFuncao(m, fid, { resp });
+  else escreverEm(m, "org", { [`fx:${fid}`]: resp });
+}
+
+// ------------------------------------------------------------------ semanas
+
+export function abrirSemana(m: Motor, data: string): string {
+  const v = visaoDe(m);
+  const id = data;
+  const cab: CabSemana = { data, inicio: v.padrao.inicio, fim: v.padrao.fim, local: v.padrao.local, obs: "" };
+  escreverEm(m, "cal", { [`s:${id}`]: { data } });
+  escreverEm(m, `sem:${id}`, { cab, ...momentosDoPadrao(v.padrao) });
+  return id;
+}
+
+export function salvarCabecalho(m: Motor, sid: string, cab: CabSemana): void {
+  escreverEm(m, `sem:${sid}`, { cab });
+}
+
+export function salvarMomento(m: Motor, sid: string, mid: string, momento: Momento | null): void {
+  escreverEm(m, `sem:${sid}`, { [`m:${mid}`]: momento });
+}
+
+export function salvarFuncaoSemana(m: Motor, sid: string, fid: string, f: FuncaoSemana): void {
+  escreverEm(m, `sem:${sid}`, { [`f:${fid}`]: f });
+}
+
+export function apagarSemana(m: Motor, sid: string): void {
+  escreverEm(m, "cal", { [`s:${sid}`]: null });
+}
+
+/**
+ * Líder: copia para o documento da semana o que as pessoas preencheram e marca a semana como
+ * fechada no índice. Depois disso os aparelhos das pessoas podem apagar a cópia delas.
+ */
+export function consolidarSemana(m: Motor, sid: string): void {
+  soLider(m);
+  const v = visaoAgora(m);
+  const s = v.semana(sid);
+  const valores: Record<string, unknown> = { cab: s.cab };
+  for (const mo of s.momentos) {
+    const { id, ...resto } = mo;
+    valores[`m:${id}`] = resto;
+  }
+  for (const [fid, f] of s.funcoes) valores[`f:${fid}`] = f;
+  m.escrever(m.t.sem(sid), valores);
+  m.escrever(m.t.cal, { [`s:${sid}`]: { data: s.cab.data, consolidada: true } });
+}
+
+/** Líder: consolida as semanas que já passaram há mais de 7 dias. */
+export function consolidarAntigas(m: Motor, hoje = hojeISO()): number {
+  if (!m.lider) return 0;
+  const v = visaoAgora(m);
+  let n = 0;
+  for (const s of v.semanas) {
+    if (!s.consolidada && s.data < somarDias(hoje, -7)) {
+      consolidarSemana(m, s.id);
+      n++;
+    }
+  }
+  return n;
+}
+
+/** Pessoa: apaga do próprio documento o que já foi consolidado há mais de 4 semanas. */
+export function limparAntigos(m: Motor, hoje = hojeISO()): number {
+  if (!m.eu) return 0;
+  const topico = m.t.m(m.eu.id);
+  const doc = m.doc(topico);
+  if (!doc) return 0;
+  const v = visaoAgora(m);
+  const limite = somarDias(hoje, -28);
+  const consolidadas = new Set(v.semanas.filter((s) => s.consolidada && s.data < limite).map((s) => s.id));
+  const eventosVelhos = new Set(v.eventos.filter((e) => e.data < somarDias(hoje, -60)).map((e) => e.id));
+  const fora: string[] = [];
+  for (const k of Object.keys(doc)) {
+    const sem = /^sem:([^|]+)\|/.exec(k);
+    if (sem && consolidadas.has(sem[1])) fora.push(k);
+    const conf = /^conf\|(.+)$/.exec(k);
+    if (conf && eventosVelhos.has(conf[1])) fora.push(k);
+    if (doc[k][2] === null && doc[k][0] < Date.parse(limite)) fora.push(k);
+  }
+  m.podar(topico, fora);
+  return fora.length;
+}
+
+// ------------------------------------------------------------------ presença e liderança (só líderes)
+
+export function salvarPresenca(m: Motor, sid: string, p: Presenca): void {
+  soLider(m);
+  m.escrever(m.t.lp(sid), { p });
+}
+
+export function salvarAvaliacao(m: Motor, id: string, a: Avaliacao): void {
+  soLider(m);
+  m.escrever(m.t.lid, { [`av:${id}`]: a });
+}
+
+// ------------------------------------------------------------------ agenda e extracélula
+
+export function salvarEvento(m: Motor, id: string, e: Evento | null): void {
+  escreverEm(m, "cal", { [`e:${id}`]: e });
+}
+
+export function confirmar(m: Motor, eventoId: string, vou: boolean): void {
+  escreverMeu(m, { [`conf|${eventoId}`]: vou });
+}
+
+export function novaIdeia(m: Motor, texto: string): void {
+  escreverMeu(m, { [`ideia|${novoId()}`]: { texto: texto.trim(), criadoEm: Date.now() } });
+}
+
+export function apagarIdeia(m: Motor, ideiaId: string): void {
+  // ideiaId = "<autor>.<id>"
+  const [autor, id] = ideiaId.split(".");
+  if (m.eu?.id === autor) escreverMeu(m, { [`ideia|${id}`]: null });
+  else escreverEm(m, "cal", { [`x:${ideiaId}`]: true });
+}
+
+export function votar(m: Motor, ideiaId: string, sim: boolean): void {
+  escreverMeu(m, { [`voto|${ideiaId}`]: sim });
+}
+
+// ------------------------------------------------------------------ palavras e cursos
+
+export function salvarPalavra(m: Motor, id: string, p: Palavra | null): void {
+  escreverEm(m, "bib", { [`w:${id}`]: p });
+}
+
+export function salvarCurso(m: Motor, id: string, c: Curso | null): void {
+  escreverEm(m, "bib", { [`k:${id}`]: c });
+}
+
+export function salvarAula(m: Motor, id: string, a: Aula | null): void {
+  escreverEm(m, "bib", { [`a:${id}`]: a });
+}
+
+export function marcarAssistida(m: Motor, aulaId: string, sim: boolean): void {
+  escreverMeu(m, { [`vi|${aulaId}`]: sim });
+}
+
+export function aulasAssistidas(m: Motor): Set<string> {
+  const out = new Set<string>();
+  const doc = m.eu ? m.doc(m.t.m(m.eu.id)) : undefined;
+  if (doc) for (const k of Object.keys(doc)) if (k.startsWith("vi|") && doc[k][2] === true) out.add(k.slice(3));
+  return out;
+}
+
+// ------------------------------------------------------------------ configuração (só líderes)
+
+export function salvarConfig(m: Motor, dados: { nome?: string; padrao?: Padrao }): void {
+  soLider(m);
+  m.escrever(m.t.cfg, dados);
+}
+
+// ------------------------------------------------------------------ discipulado
+
+export function definirDiscipulador(m: Motor, pessoaId: string, discipulador: string | null): void {
+  salvarPessoa(m, pessoaId, { discipulador });
+}
+
+interface CofreNotas {
+  sal: string;
+  iv: string;
+  ct: string;
+  it: number;
+}
+
+const ITER_NOTAS = 300_000;
+
+async function chaveNotas(pessoa: string, senha: string, sal: string, it: number): Promise<CryptoKey> {
+  const s = await C.sha256(utf8(`notas|${pessoa}|${sal}`));
+  return C.pbkdf2Aes(senha, s, it);
+}
+
+export function temSenhaDasNotas(m: Motor): boolean {
+  return !!(m.eu && valor<CofreNotas>(m.doc(m.t.m(m.eu.id)), "notas-cofre"));
+}
+
+/** Cria a senha das anotações (só a pessoa sabe; nem os líderes conseguem ler). */
+export async function criarSenhaDasNotas(m: Motor, senha: string, iteracoes = ITER_NOTAS): Promise<CryptoKey> {
+  if (!m.eu) throw new Error("Abra pelo seu link de convite.");
+  const sal = b64u(C.aleatorio(16));
+  const chave = await chaveNotas(m.eu.id, senha, sal, iteracoes);
+  const { iv, ct } = await C.cifrar(chave, utf8("ok"), "notas-verif");
+  m.escrever(m.t.m(m.eu.id), { "notas-cofre": { sal, iv, ct, it: iteracoes } satisfies CofreNotas });
+  return chave;
+}
+
+export async function abrirNotas(m: Motor, senha: string): Promise<CryptoKey | null> {
+  if (!m.eu) return null;
+  const cofre = valor<CofreNotas>(m.doc(m.t.m(m.eu.id)), "notas-cofre");
+  if (!cofre) return null;
+  try {
+    const chave = await chaveNotas(m.eu.id, senha, cofre.sal, cofre.it);
+    const ok = deUtf8(await C.decifrar(chave, cofre, "notas-verif"));
+    return ok === "ok" ? chave : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function salvarNota(
+  m: Motor,
+  chave: CryptoKey,
+  discipulo: string,
+  id: string,
+  data: string,
+  texto: string,
+): Promise<void> {
+  const c = await C.cifrar(chave, utf8(texto), `nota|${discipulo}|${id}`);
+  escreverMeu(m, { [`nota|${discipulo}|${id}`]: { data, c } satisfies NotaCifrada });
+}
+
+export function apagarNota(m: Motor, discipulo: string, id: string): void {
+  escreverMeu(m, { [`nota|${discipulo}|${id}`]: null });
+}
+
+export async function lerNota(chave: CryptoKey, n: NotaCifrada & { discipulo: string; id: string }): Promise<string> {
+  try {
+    return deUtf8(await C.decifrar(chave, { iv: n.c.iv, ct: n.c.ct }, `nota|${n.discipulo}|${n.id}`));
+  } catch {
+    return "";
+  }
+}
+
+/** Última data de encontro de discipulado de cada discípulo (o líder vê só isso, não o conteúdo). */
+export function ultimosEncontros(v: Visao): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const [id, p] of v.pessoas) {
+    if (!p.discipulador) continue;
+    let ultimo = "";
+    for (const n of v.notas(p.discipulador).values()) if (n.discipulo === id && n.data > ultimo) ultimo = n.data;
+    if (ultimo) out.set(id, ultimo);
+  }
+  return out;
+}
+
+// ------------------------------------------------------------------ backup
+
+export function baixarJson(nome: string, dados: unknown): void {
+  const blob = new Blob([JSON.stringify(dados)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nome;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5_000);
+}
+

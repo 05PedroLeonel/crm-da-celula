@@ -1,0 +1,9 @@
+{
+  "name": "CRM da Célula",
+  "short_name": "Célula",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f4ef",
+  "theme_color": "#0b1f4a",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
