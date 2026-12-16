@@ -1266,3 +1266,137 @@ form .botao-largo {
   background: var(--papel);
   font-size: 15px;
 }
+
+/* ------------------------------------------------------------------ início: atalhos e primeiros passos */
+
+.atalhos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.atalho {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px;
+  min-height: 104px;
+  border-radius: var(--raio);
+  border: 1px solid var(--linha);
+  background: var(--papel);
+  box-shadow: var(--sombra);
+  text-align: left;
+  cursor: pointer;
+  color: var(--tinta);
+}
+
+.atalho svg {
+  color: var(--marinho-2);
+  margin-bottom: 4px;
+}
+
+.atalho strong {
+  font-size: 16px;
+}
+
+.atalho span {
+  font-size: 13px;
+  color: var(--tinta-2);
+  line-height: 1.35;
+}
+
+.atalho:active {
+  transform: scale(0.98);
+}
+
+.passos {
+  display: flex;
+  flex-direction: column;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  box-shadow: var(--sombra);
+  overflow: hidden;
+}
+
+.passo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--linha);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  color: var(--tinta);
+}
+
+.passo:last-child {
+  border-bottom: 0;
+}
+
+.passo-icone {
+  flex: none;
+  color: var(--linha-forte);
+}
+
+.passo-feito .passo-icone {
+  color: var(--verde);
+}
+
+.passo-texto {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.passo-texto span {
+  font-size: 14px;
+  color: var(--tinta-2);
+}
+
+.passo-feito strong {
+  color: var(--tinta-2);
+  font-weight: 600;
+}
+
+.resumo-funcoes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.resumo-funcoes li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+}
+
+.resumo-funcoes li span:last-child {
+  text-align: right;
+}
+
+.proxima-data-clara {
+  background: var(--marinho-claro);
+  color: var(--marinho);
+}
+
+.proxima-data-clara .proxima-dia {
+  color: var(--marinho-2);
+}
+
+.marcas {
+  display: flex;
+  gap: 6px;
+  margin-top: 5px;
+  flex-wrap: wrap;
+}

@@ -680,7 +680,7 @@ export class Motor {
       cofres.push(novo);
       A.gravar(`${this.arm}.cofre`, cofres.length - 1);
     }
-    this.escrever(this.t.cfg, { vaults: cofres });
+    this.escrever(this.t.cfg, { vaults: cofres, senhaTrocadaEm: Date.now() });
   }
 
   /** Cadastra mais uma senha de líder (para outro líder ou LT). */

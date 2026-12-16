@@ -40,6 +40,9 @@ export function Pessoas() {
     .sort((a, b) => ORDEM_CARGO[a[1].cargo] - ORDEM_CARGO[b[1].cargo] || a[1].nome.localeCompare(b[1].nome));
   const inativos = [...v.pessoas.values()].filter((p) => !p.ativo).length;
   const funcoesDe = (id: string) => v.funcoes.filter((f) => f.resp.includes(id)).map((f) => f.nome);
+  const ativosLista = [...v.pessoas.values()].filter((p) => p.ativo && p.cargo !== "visitante");
+  const totalAtivos = ativosLista.length;
+  const comLink = ativosLista.filter((p) => !!p.chave).length;
   return (
     <Tela
       titulo="Pessoas"
@@ -53,6 +56,21 @@ export function Pessoas() {
         )
       }
     >
+      {quem.lider && (
+        <Cartao onClick={() => ir("/convites")}>
+          <div className="linha-item">
+            <div className="linha-icone">
+              <Link size={20} aria-hidden />
+              <div>
+                <strong>Links pessoais</strong>
+                <div className="dica">
+                  {comLink} de {totalAtivos} com link · é por ele que cada um entra e edita a sua função
+                </div>
+              </div>
+            </div>
+          </div>
+        </Cartao>
+      )}
       <label className="busca">
         <Search size={18} aria-hidden />
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar pelo nome" aria-label="Buscar pelo nome" />
@@ -75,6 +93,12 @@ export function Pessoas() {
                       {fs.length ? fs.join(", ") : "Sem função fixa"}
                       {p.aniv ? ` · 🎂 ${anivParaTela(p.aniv)}` : ""}
                     </div>
+                    {quem.lider && p.cargo !== "visitante" && (!p.whats || !p.chave) && (
+                      <div className="marcas">
+                        {!p.whats && <Tag cor="amarela">sem WhatsApp</Tag>}
+                        {!p.chave && <Tag cor="vermelha">sem link</Tag>}
+                      </div>
+                    )}
                   </div>
                 </div>
               </Cartao>

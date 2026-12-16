@@ -1,5 +1,25 @@
-import { Cake, CalendarDays, CircleAlert, CircleCheck, Clock, MapPin, Plus } from "lucide-react";
+import {
+  BookOpen,
+  Cake,
+  CalendarDays,
+  ChevronRight,
+  Circle,
+  ClipboardCheck,
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  HeartHandshake,
+  KeyRound,
+  ListChecks,
+  MapPin,
+  Plus,
+  Users,
+  X,
+} from "lucide-react";
+import { useState } from "react";
+import * as A from "../lib/armazenamento.ts";
 import { abrirSemana } from "../lib/acoes.ts";
+import { valor } from "../lib/doc.ts";
 import { linkWhats, mensagemDeAniversario, pendencias } from "../lib/mensagem.ts";
 import {
   aniversariantes,
@@ -9,10 +29,11 @@ import {
   funcaoPreenchida,
   hojeISO,
   horaCurta,
+  nomesDe,
   proximoDia,
   quemNaSemana,
 } from "../lib/modelo.ts";
-import { Botao, BotaoWhats, Cartao, Secao, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, BotaoWhats, Cartao, Secao, Tag, Tela } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 export function Inicio() {
@@ -29,16 +50,20 @@ export function Inicio() {
   const faltam = sem ? [...new Set(pendencias(v, sem).map((f) => f.nome))] : [];
   const resumoFalta = faltam.length > 3 ? `${faltam.slice(0, 3).join(", ")} e mais ${faltam.length - 3}` : faltam.join(", ");
   const parabens = quem.lider || quem.veCadastro || v.funcoes.some((f) => f.tipo === "aniversarios" && quem.eu && f.resp.includes(quem.eu));
+  const ativos = [...v.pessoas.values()].filter((p) => p.ativo && p.cargo !== "visitante").length;
+  const abrir = () =>
+    acao(() => {
+      const id = abrirSemana(m, dataPadrao);
+      ir(`/semana/${id}`);
+    }, "Semana aberta");
 
   return (
-    <Tela titulo={quem.pessoa ? `Oi, ${quem.pessoa.nome.split(" ")[0]}!` : "Início"}>
-      {!quem.eu && !quem.lider && (
-        <Cartao>
-          <p className="dica">
-            Você está só olhando. Para preencher a sua função, abra pelo seu link pessoal (peça para o líder).
-          </p>
-        </Cartao>
-      )}
+    <Tela
+      titulo={quem.pessoa ? `Oi, ${quem.pessoa.nome.split(" ")[0]}!` : v.nome}
+      subtitulo={`Célula toda ${diaDaSemana(dataPadrao).toLowerCase()}, ${horaCurta(v.padrao.inicio)} · ${ativos} ${ativos === 1 ? "pessoa" : "pessoas"}`}
+    >
+      {!quem.eu && !quem.lider && <SoOlhando />}
+      {quem.lider && <PrimeirosPassos />}
 
       <Secao titulo="Próxima célula">
         {sem ? (
@@ -70,43 +95,87 @@ export function Inicio() {
             </div>
           </Cartao>
         ) : (
-          <Vazio>Nenhuma semana aberta ainda.</Vazio>
+          <Cartao>
+            <div className="proxima">
+              <div className="proxima-data proxima-data-clara">
+                <span className="proxima-dia">{diaDaSemana(dataPadrao)}</span>
+                <span className="proxima-num">{dataCurta(dataPadrao)}</span>
+              </div>
+              <div className="proxima-info">
+                <span>
+                  <Clock size={15} aria-hidden /> {horaCurta(v.padrao.inicio)} às {horaCurta(v.padrao.fim)}
+                </span>
+                <span className="dica">
+                  {quem.organiza
+                    ? "A organização desta semana ainda não foi aberta. Abra para as pessoas preencherem as funções."
+                    : "A organização desta semana ainda não foi aberta. Quando abrir, aparece aqui."}
+                </span>
+              </div>
+            </div>
+            {podeAbrir && (
+              <Botao icone={Plus} tipo="primario" largo onClick={abrir}>
+                Abrir a semana de {dataLonga(dataPadrao).toLowerCase()}
+              </Botao>
+            )}
+          </Cartao>
         )}
-        {podeAbrir && (
-          <Botao
-            icone={Plus}
-            tipo={sem ? "secundario" : "primario"}
-            largo
-            onClick={() =>
-              acao(() => {
-                const id = abrirSemana(m, dataPadrao);
-                ir(`/semana/${id}`);
-              }, "Semana aberta")
-            }
-          >
+        {sem && podeAbrir && (
+          <Botao icone={Plus} largo onClick={abrir}>
             Abrir a semana de {dataLonga(dataPadrao).toLowerCase()}
           </Botao>
         )}
       </Secao>
 
-      {sem && minhas.length > 0 && (
-        <Secao titulo="Sua parte nesta semana">
+      {minhas.length > 0 && (
+        <Secao titulo={sem ? "Sua parte nesta semana" : "Suas funções"}>
           <div className="lista">
             {minhas.map((f) => {
-              const ok = funcaoPreenchida(sem, f.id);
+              const ok = sem ? funcaoPreenchida(sem, f.id) : false;
               return (
-                <Cartao key={f.id} onClick={() => ir(`/semana/${sem.id}`)}>
+                <Cartao key={f.id} onClick={sem ? () => ir(`/semana/${sem.id}`) : undefined}>
                   <div className="linha-item">
                     <div>
                       <strong>{f.nome}</strong>
-                      <div className="dica">{ok ? quemNaSemana(v, sem, f.id) : "Toque para preencher quem vai ficar"}</div>
+                      <div className="dica">
+                        {!sem
+                          ? "Quando a semana abrir, é aqui que você preenche quem vai ficar com ela."
+                          : ok
+                            ? quemNaSemana(v, sem, f.id)
+                            : "Toque para preencher quem vai ficar"}
+                      </div>
                     </div>
-                    {ok ? <Tag cor="verde">Preenchida</Tag> : <Tag cor="amarela">Falta</Tag>}
+                    {sem && (ok ? <Tag cor="verde">Preenchida</Tag> : <Tag cor="amarela">Falta</Tag>)}
                   </div>
                 </Cartao>
               );
             })}
           </div>
+        </Secao>
+      )}
+
+      <Secao titulo="Atalhos">
+        <div className="atalhos">
+          <Atalho icone={ListChecks} titulo="Semana" texto="Organização da noite e funções" onClick={() => ir("/semana")} />
+          <Atalho icone={CalendarDays} titulo="Agenda" texto="Eventos e extracélulas" onClick={() => ir("/agenda")} />
+          <Atalho icone={BookOpen} titulo="Palavras" texto="Palavras e cursos gravados" onClick={() => ir("/palavras")} />
+          <Atalho icone={ClipboardCheck} titulo="Funções" texto="Quem cuida do quê" onClick={() => ir("/funcoes")} />
+          <Atalho icone={HeartHandshake} titulo="Discipulado" texto="Encontros e acompanhamento" onClick={() => ir("/discipulado")} />
+          <Atalho icone={Users} titulo="Pessoas" texto="Quem está na célula" onClick={() => ir("/pessoas")} />
+        </div>
+      </Secao>
+
+      {!minhas.length && v.funcoes.length > 0 && (
+        <Secao titulo="Quem cuida do quê">
+          <Cartao onClick={() => ir("/funcoes")}>
+            <ul className="resumo-funcoes">
+              {v.funcoes.map((f) => (
+                <li key={f.id}>
+                  <span className="dica">{f.nome}</span>
+                  <span>{f.resp.length ? nomesDe(v, f.resp) : "—"}</span>
+                </li>
+              ))}
+            </ul>
+          </Cartao>
         </Secao>
       )}
 
@@ -135,15 +204,15 @@ export function Inicio() {
         </Secao>
       )}
 
-      <Secao
-        titulo="Agenda"
-        acao={
-          <Botao pequeno tipo="fantasma" icone={CalendarDays} onClick={() => ir("/agenda")}>
-            Ver tudo
-          </Botao>
-        }
-      >
-        {eventos.length ? (
+      {eventos.length > 0 && (
+        <Secao
+          titulo="Próximos eventos"
+          acao={
+            <Botao pequeno tipo="fantasma" icone={CalendarDays} onClick={() => ir("/agenda")}>
+              Ver tudo
+            </Botao>
+          }
+        >
           <div className="lista">
             {eventos.map((e) => (
               <Cartao key={e.id} onClick={() => ir("/agenda")}>
@@ -161,10 +230,111 @@ export function Inicio() {
               </Cartao>
             ))}
           </div>
-        ) : (
-          <Vazio>Nada marcado por enquanto.</Vazio>
-        )}
-      </Secao>
+        </Secao>
+      )}
     </Tela>
+  );
+}
+
+function Atalho({ icone: I, titulo, texto, onClick }: { icone: typeof Users; titulo: string; texto: string; onClick: () => void }) {
+  return (
+    <button type="button" className="atalho" onClick={onClick}>
+      <I size={22} aria-hidden />
+      <strong>{titulo}</strong>
+      <span>{texto}</span>
+    </button>
+  );
+}
+
+/** Quem abriu o link da célula sem ser líder nem ter o link pessoal. */
+function SoOlhando() {
+  const { ir } = useCelula();
+  return (
+    <Cartao>
+      <h2 className="cartao-titulo">Você ainda não entrou</h2>
+      <p className="dica">
+        Este é o link geral da célula. Para preencher a sua função, abra pelo seu <strong>link pessoal</strong>: o
+        líder manda ele no seu WhatsApp e ele já entra com o seu nome.
+      </p>
+      <Botao icone={KeyRound} onClick={() => ir("/lider")}>
+        Sou líder
+      </Botao>
+    </Cartao>
+  );
+}
+
+/** Lista de primeiros passos para o líder deixar a célula pronta. Some quando tudo estiver feito. */
+function PrimeirosPassos() {
+  const { m, v, ir } = useCelula();
+  const chaveOculto = `c.${m.celula.id}.passos-ocultos`;
+  const [oculto, setOculto] = useState(() => A.ler<boolean>(chaveOculto, true) === true);
+  const pessoas = [...v.pessoas.values()].filter((p) => p.ativo && p.cargo !== "visitante");
+  const semWhats = pessoas.filter((p) => !p.whats.trim()).length;
+  const semLink = pessoas.filter((p) => !p.chave).length;
+  const funcoesSemResp = v.funcoes.filter((f) => !f.resp.length).length;
+  const senhaTrocada = !!valor<number>(m.doc(m.t.cfg), "senhaTrocadaEm");
+  const passos = [
+    {
+      feito: senhaTrocada,
+      titulo: "Troque a senha de líder provisória",
+      texto: senhaTrocada ? "Senha trocada." : "Coloque uma senha sua em Configurações.",
+      rota: "/config",
+    },
+    {
+      feito: pessoas.length >= 2 && semWhats === 0,
+      titulo: "Confira as pessoas e coloque o WhatsApp",
+      texto: semWhats ? `${pessoas.length} pessoas cadastradas; falta o WhatsApp de ${semWhats}.` : `${pessoas.length} pessoas com WhatsApp.`,
+      rota: "/pessoas",
+    },
+    {
+      feito: v.funcoes.length > 0 && funcoesSemResp === 0,
+      titulo: "Defina os responsáveis de cada função",
+      texto: funcoesSemResp ? `${funcoesSemResp} ${funcoesSemResp === 1 ? "função está" : "funções estão"} sem responsável.` : "Todas as funções têm responsável.",
+      rota: "/funcoes",
+    },
+    {
+      feito: pessoas.length > 0 && semLink === 0,
+      titulo: "Mande o link pessoal de cada um",
+      texto: semLink ? `${pessoas.length - semLink} de ${pessoas.length} já têm link. É por ele que cada um entra e edita a sua função.` : "Todos já têm o link pessoal.",
+      rota: "/convites",
+    },
+    {
+      feito: v.semanas.length > 0,
+      titulo: "Abra a primeira semana",
+      texto: v.semanas.length ? "Semana aberta." : "Depois é só cobrar as funções e mandar no grupo.",
+      rota: "/semana",
+    },
+  ];
+  const feitos = passos.filter((p) => p.feito).length;
+  if (oculto || feitos === passos.length) return null;
+  return (
+    <Secao
+      titulo={`Primeiros passos · ${feitos} de ${passos.length}`}
+      acao={
+        <Botao
+          pequeno
+          tipo="fantasma"
+          icone={X}
+          titulo="Esconder"
+          onClick={() => {
+            A.gravar(chaveOculto, true, true);
+            setOculto(true);
+          }}
+        />
+      }
+    >
+      <div className="passos">
+        {passos.map((p) => (
+          <button key={p.titulo} type="button" className={`passo${p.feito ? " passo-feito" : ""}`} onClick={() => ir(p.rota)}>
+            {p.feito ? <CircleCheck size={22} aria-hidden className="passo-icone" /> : <Circle size={22} aria-hidden className="passo-icone" />}
+            <span className="passo-texto">
+              <strong>{p.titulo}</strong>
+              <span>{p.texto}</span>
+            </span>
+            <ChevronRight size={18} aria-hidden className="menu-seta" />
+          </button>
+        ))}
+      </div>
+    </Secao>
   );
 }

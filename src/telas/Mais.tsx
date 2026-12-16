@@ -1,4 +1,4 @@
-import { ChevronRight, Crown, HeartHandshake, KeyRound, ListChecks, LogOut, Settings, Users } from "lucide-react";
+import { ChevronRight, Crown, HeartHandshake, KeyRound, Link, ListChecks, LogOut, Settings, Users } from "lucide-react";
 import { nomeCargo } from "../lib/modelo.ts";
 import { Botao, Cartao, Iniciais, Secao, Tela } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
@@ -8,6 +8,7 @@ export function Mais() {
   const acao = useAcao();
   const itens = [
     { rota: "/pessoas", nome: "Pessoas", icone: Users, mostrar: true },
+    { rota: "/convites", nome: "Links pessoais", icone: Link, mostrar: quem.lider },
     { rota: "/funcoes", nome: "Funções", icone: ListChecks, mostrar: true },
     { rota: "/discipulado", nome: "Discipulado", icone: HeartHandshake, mostrar: true },
     { rota: "/lideranca", nome: "Liderança", icone: Crown, mostrar: quem.lider },

@@ -10,6 +10,7 @@ import { Agenda } from "./telas/Agenda.tsx";
 import { Biblioteca } from "./telas/Biblioteca.tsx";
 import { Boasvindas } from "./telas/Boasvindas.tsx";
 import { Configuracoes } from "./telas/Configuracoes.tsx";
+import { Convites } from "./telas/Convites.tsx";
 import { Discipulado } from "./telas/Discipulado.tsx";
 import { Funcoes } from "./telas/Funcoes.tsx";
 import { Inicio } from "./telas/Inicio.tsx";
@@ -163,6 +164,9 @@ function Casca({ rota }: { rota: string }) {
       break;
     case "funcoes":
       tela = <Funcoes />;
+      break;
+    case "convites":
+      tela = <Convites />;
       break;
     case "discipulado":
       tela = <Discipulado />;
