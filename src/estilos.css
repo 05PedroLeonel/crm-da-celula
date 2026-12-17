@@ -2801,3 +2801,361 @@ form .botao-largo {
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------------ cabeçalho da página inicial e menu */
+
+/* Menu (três linhas) e o nome do site de um lado; Sou líder no outro canto. */
+.cabecalho-site {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cabecalho-esquerda {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cabecalho-site .marca {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-botao {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  margin-left: -8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--menu-texto);
+  cursor: pointer;
+}
+
+.menu-botao:active,
+.menu-botao:hover {
+  background: var(--menu-hover);
+}
+
+.menu-fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(0, 0, 0, 0.55);
+  animation: menu-aparece 0.18s ease both;
+}
+
+.menu-gaveta {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(88vw, 360px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: calc(14px + env(safe-area-inset-top)) 12px calc(18px + env(safe-area-inset-bottom));
+  background: var(--menu-superficie);
+  color: var(--menu-texto);
+  border-right: 1px solid var(--menu-borda);
+  box-shadow: 0 0 40px rgba(0, 0, 0, 0.35);
+  font-family: var(--fonte);
+  animation: menu-entra 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes menu-entra {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes menu-aparece {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.menu-cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 2px 4px 12px;
+  border-bottom: 1px solid var(--menu-borda);
+}
+
+.menu-cabeca strong {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--menu-destaque);
+}
+
+.menu-fechar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: var(--menu-hover);
+  color: var(--menu-texto);
+  cursor: pointer;
+}
+
+.menu-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--menu-texto);
+  font: 600 15.5px var(--fonte);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item > span {
+  flex: 1;
+}
+
+.menu-item > svg {
+  flex: none;
+  color: var(--menu-destaque);
+}
+
+.menu-item:hover,
+.menu-item[aria-expanded="true"] {
+  background: var(--menu-hover);
+}
+
+.menu-item > .menu-seta {
+  color: var(--menu-texto-3);
+  transition: transform 0.2s;
+}
+
+.menu-item[aria-expanded="true"] > .menu-seta {
+  transform: rotate(180deg);
+}
+
+/* a "pasta" com os sites */
+.menu-pasta,
+.menu-duvidas {
+  list-style: none;
+  margin: 4px 0 10px 19px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--menu-borda-forte);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.menu-site {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--menu-borda);
+  background: var(--menu-superficie-2);
+  color: var(--menu-texto);
+  text-decoration: none;
+}
+
+a.menu-site:active,
+a.menu-site:hover {
+  border-color: var(--menu-destaque);
+}
+
+.menu-site.atual {
+  border-color: var(--menu-destaque);
+}
+
+.menu-site-icone {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--menu-destaque-fundo);
+  color: var(--menu-destaque);
+}
+
+.menu-site-textos {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.menu-site-textos strong {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.menu-site-textos small {
+  color: var(--menu-texto-2);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.menu-ir {
+  flex: none;
+  color: var(--menu-texto-3);
+}
+
+.menu-aqui {
+  flex: none;
+  max-width: 64px;
+  color: var(--menu-destaque);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: right;
+}
+
+.menu-passos {
+  margin: 4px 0 10px 19px;
+  padding: 2px 0 2px 30px;
+  border-left: 2px solid var(--menu-borda-forte);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--menu-texto-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.menu-passos li::marker {
+  color: var(--menu-destaque);
+  font-weight: 700;
+}
+
+.menu-duvida > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--menu-texto);
+  font: 500 14px/1.35 var(--fonte);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-duvida > button svg {
+  flex: none;
+  color: var(--menu-texto-3);
+  transition: transform 0.2s;
+}
+
+.menu-duvida.aberta > button svg {
+  transform: rotate(180deg);
+}
+
+.menu-resposta {
+  padding: 0 8px 8px;
+  color: var(--menu-texto-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+
+.menu-resposta ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+
+.menu-rodape {
+  margin: auto 0 0;
+  padding: 14px 8px 0;
+  color: var(--menu-texto-3);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* cores do menu neste site */
+:root {
+  --menu-superficie: var(--papel);
+  --menu-superficie-2: var(--fundo);
+  --menu-borda: var(--linha);
+  --menu-borda-forte: var(--linha-forte);
+  --menu-texto: var(--tinta);
+  --menu-texto-2: var(--tinta-2);
+  --menu-texto-3: var(--tinta-3);
+  --menu-destaque: var(--marinho);
+  --menu-destaque-fundo: var(--marinho-claro);
+  --menu-hover: rgba(11, 31, 74, 0.06);
+}
+
+.entrada-topo.cabecalho-site {
+  justify-content: space-between;
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: calc(16px + env(safe-area-inset-top)) 18px 6px;
+}
+
+/* em destaque, só o nome do site e o Sou líder */
+.cabecalho-site .marca {
+  font-size: 18px;
+  gap: 9px;
+}
+
+.cabecalho-site .marca-icone {
+  width: 32px;
+  height: 32px;
+}
+
+.botao-sou-lider {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--marinho);
+  color: #fff;
+  font: 700 14px var(--fonte);
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--sombra);
+}
+
+.botao-sou-lider:active {
+  background: var(--marinho-2);
+}

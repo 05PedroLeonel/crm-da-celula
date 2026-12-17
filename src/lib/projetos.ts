@@ -18,13 +18,13 @@ export interface Projeto {
 export const PROJETOS: Projeto[] = [
   {
     id: "etapas",
-    titulo: "Etapas de um Cristão",
-    chamada: "Ser cristão nos detalhes",
-    resumo: "A jornada do discípulo em 6 etapas. Cada um responde no celular e o líder acompanha todos ao vivo.",
+    titulo: "Discipulado Interativo",
+    chamada: "Perguntas ao vivo, do jeito da célula",
+    resumo: "O líder monta as etapas e as perguntas. Cada um responde no celular e o líder acompanha todos ao vivo.",
     categoria: "Discipulado",
     cor: "#ffb648",
     url: "https://05pedroleonel.github.io/etapas-de-um-cristao/",
-    tags: ["6 etapas", "Perguntas com pontos"],
+    tags: ["Etapas do seu jeito", "Perguntas com pontos"],
   },
   {
     id: "oscar",

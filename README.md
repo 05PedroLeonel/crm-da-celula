@@ -47,8 +47,16 @@ Site: https://05pedroleonel.github.io/crm-da-celula/
 
 Aba para os líderes fazerem projetos interativos com a célula, em cartões 3D (giram ao deslizar no celular e
 inclinam com o mouse no computador). Cada cartão tem uma ilustração, um mini resumo e abre o site do projeto:
-**Etapas de um Cristão**, **Oscar da Célula** e **Célula da Visão**. Projeto novo: um item a mais em
-`src/lib/projetos.ts` (e, se quiser, uma arte própria em `src/telas/Interativo.tsx`).
+**Discipulado Interativo**, **Oscar da Célula** e **Célula da Visão**. Projeto novo: um item a mais em
+`src/lib/projetos.ts` (e, se quiser, uma arte própria em `src/telas/Interativo.tsx`), e também em `src/lib/sites.ts`
+de todos os sites, para aparecer na **Área interativa** do menu.
+
+## Cabeçalho e menu
+
+Na página inicial, o cabeçalho é igual em todos os sites: **menu (três linhas)** e o **nome do site** de um lado,
+**Sou líder** no outro canto. O menu tem **Sou líder**, **Área interativa** (uma pasta com todos os sites, para
+navegar entre eles: `src/lib/sites.ts`), **Como funciona para o membro** e **Dúvidas**. Aqui, o Sou líder da página
+inicial leva para **Entrar na minha célula** ou **Criar a gestão da minha célula**.
 
 ## Foto da célula
 

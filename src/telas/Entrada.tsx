@@ -4,10 +4,12 @@ import {
   ArrowRight,
   BookOpen,
   HeartHandshake,
+  KeyRound,
   Link,
   ListChecks,
   LoaderCircle,
   Lock,
+  LogIn,
   Plus,
   ShieldCheck,
   Users,
@@ -31,17 +33,61 @@ import {
 import { abrirToken, tokenDoEndereco } from "../lib/celula.ts";
 import { criarGestao } from "../lib/gestao.ts";
 import { Motor } from "../lib/motor.ts";
-import { Botao, Campo, FotoCelula } from "../ui/comum.tsx";
+import { Botao, Campo, Folha, FotoCelula } from "../ui/comum.tsx";
+import { MenuSite, type DuvidaMenu } from "../ui/menuSite.tsx";
 
 type Tela = "menu" | "entrar" | "criar" | "link";
+
+/** Menu: como funciona para o membro. */
+const COMO_FUNCIONA = [
+  "Entre com o nome da célula, o seu nome e a senha que o líder passou (ou pelo link que chegou no WhatsApp).",
+  "Veja as suas funções da semana, a agenda e o que é seu.",
+  "Chegou agora na célula? Faça o cadastro pelo QR Code que o líder mostrar.",
+  "Cada um vê e muda só o que a sua função permite.",
+];
+
+/** Menu: dúvidas. */
+const DUVIDAS: DuvidaMenu[] = [
+  { p: "Preciso de e-mail?", r: "Não. Você entra com o nome da célula, o seu nome e a senha." },
+  { p: "Esqueci a minha senha", r: "Fale com um líder da sua célula: são os líderes que cuidam das senhas." },
+  {
+    p: "Como faço o meu cadastro?",
+    r: "Pelo QR Code da célula, que o líder mostra: você preenche os seus dados e eles chegam só para os líderes.",
+  },
+  {
+    p: "Quem vê os meus dados?",
+    r: "Os dados do cadastro chegam criptografados só para os líderes. As anotações de discipulado, só quem escreveu lê.",
+  },
+  {
+    p: "Recebi um link no WhatsApp",
+    r: "É só abrir o link. Se ele não abrir direto, use “Recebi um link” e cole o link.",
+  },
+  {
+    p: "Sou líder: como crio a gestão da minha célula?",
+    r: "Em “Criar a gestão da minha célula”: o nome da célula, os nomes dos líderes e uma senha. Leva um minuto.",
+  },
+];
 
 export function Entrada({ relays, aoAbrir, erro }: { relays: string[]; aoAbrir: (m: Motor) => void; erro?: string }) {
   const [tela, setTela] = useState<Tela>("menu");
   const [salvas, setSalvas] = useState<CelulaSalva[]>(() => celulasSalvas());
+  const [lider, setLider] = useState(false);
   return (
     <div className="entrada">
-      <header className="entrada-topo">
-        <Marca />
+      <header className="entrada-topo cabecalho-site">
+        <div className="cabecalho-esquerda">
+          <MenuSite
+            atual="gestao"
+            nome="Gestão da Célula"
+            aoSouLider={() => setLider(true)}
+            comoFunciona={COMO_FUNCIONA}
+            duvidas={DUVIDAS}
+          />
+          <Marca />
+        </div>
+        <button type="button" className="botao-sou-lider" onClick={() => setLider(true)}>
+          <KeyRound size={16} aria-hidden /> Sou líder
+        </button>
       </header>
       <main className="entrada-conteudo">
         {tela === "menu" && (
@@ -135,6 +181,41 @@ export function Entrada({ relays, aoAbrir, erro }: { relays: string[]; aoAbrir: 
       <footer className="entrada-rodape">
         <ShieldCheck size={14} aria-hidden /> Sem custo e sem servidor: os dados viajam criptografados entre os celulares da célula.
       </footer>
+      {lider && (
+        <Folha titulo="Sou líder" fechar={() => setLider(false)}>
+          <p className="dica">
+            Líderes e LTs entram na célula com o próprio nome e a senha de líder. Ainda não tem a gestão da sua célula?
+            Crie em um minuto.
+          </p>
+          <section className="opcoes" aria-label="Opções do líder">
+            <ul>
+              <li>
+                <Opcao
+                  icone={LogIn}
+                  titulo="Entrar na minha célula"
+                  texto="Com o nome da célula, o seu nome e a sua senha"
+                  onClick={() => {
+                    setLider(false);
+                    setTela("entrar");
+                  }}
+                  destaque
+                />
+              </li>
+              <li>
+                <Opcao
+                  icone={Plus}
+                  titulo="Criar a gestão da minha célula"
+                  texto="Nome da célula, nomes dos líderes e uma senha"
+                  onClick={() => {
+                    setLider(false);
+                    setTela("criar");
+                  }}
+                />
+              </li>
+            </ul>
+          </section>
+        </Folha>
+      )}
     </div>
   );
 }
