@@ -43,6 +43,13 @@ Site: https://05pedroleonel.github.io/crm-da-celula/
   é membro ou visitante; líder, LT, núcleo e braço direito entram pela senha própria.
 - Sem celular na hora: **Cadastrar à mão** na tela de Cadastros.
 
+## Reuniões interativas (aba Interativo)
+
+Aba para os líderes fazerem projetos interativos com a célula, em cartões 3D (giram ao deslizar no celular e
+inclinam com o mouse no computador). Cada cartão tem uma ilustração, um mini resumo e abre o site do projeto:
+**Etapas de um Cristão**, **Oscar da Célula** e **Célula da Visão**. Projeto novo: um item a mais em
+`src/lib/projetos.ts` (e, se quiser, uma arte própria em `src/telas/Interativo.tsx`).
+
 ## Foto da célula
 
 Os líderes põem a foto tocando nela (Início, Mais ou Configurações → A célula). Ela aparece no topo do site, na página

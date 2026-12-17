@@ -1,6 +1,6 @@
 // Entrada do site: página inicial (entrar por nome e senha, criar a gestão de uma célula) ou a célula
 // aberta (pelo link #c=..., pelo convite &eu=... ou pela célula salva neste aparelho).
-import { BookOpen, CalendarDays, ChevronLeft, Crown, House, ListChecks, Menu, UserRound } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronLeft, Crown, House, ListChecks, Menu, Sparkles, UserRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as A from "./lib/armazenamento.ts";
 import { celulasSalvas, lembrarCelula } from "./lib/acesso.ts";
@@ -19,6 +19,7 @@ import { Discipulado } from "./telas/Discipulado.tsx";
 import { Entrada, Marca } from "./telas/Entrada.tsx";
 import { Funcoes } from "./telas/Funcoes.tsx";
 import { Inicio } from "./telas/Inicio.tsx";
+import { Interativo } from "./telas/Interativo.tsx";
 import { Lideranca } from "./telas/Lideranca.tsx";
 import { Mais } from "./telas/Mais.tsx";
 import { Perfil } from "./telas/Perfil.tsx";
@@ -150,6 +151,7 @@ const ABAS = [
   { rota: "/semana", nome: "Semana", icone: ListChecks },
   { rota: "/agenda", nome: "Agenda", icone: CalendarDays },
   { rota: "/palavras", nome: "Palavras", icone: BookOpen },
+  { rota: "/interativo", nome: "Interativo", icone: Sparkles },
   { rota: "/mais", nome: "Mais", icone: Menu },
 ];
 
@@ -158,7 +160,7 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
   const partes = rota.split("/").filter(Boolean);
   const [aba, param] = [partes[0] ?? "inicio", partes[1]];
   const abaAtiva =
-    { inicio: "/inicio", semana: "/semana", presenca: "/semana", agenda: "/agenda", palavras: "/palavras" }[aba] ?? "/mais";
+    { inicio: "/inicio", semana: "/semana", presenca: "/semana", agenda: "/agenda", palavras: "/palavras", interativo: "/interativo" }[aba] ?? "/mais";
   const online = m.conexao.conectados > 0;
   const convite = m.conviteValido();
   const esperando = !!m.meuCadastro();
@@ -208,6 +210,9 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
     case "palavras":
       tela = <Biblioteca />;
       break;
+    case "interativo":
+      tela = <Interativo />;
+      break;
     case "mais":
       tela = <Mais sair={sair} />;
       break;
@@ -252,7 +257,7 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
   }
 
   return (
-    <div className="casca">
+    <div className={aba === "interativo" ? "casca casca-escura" : "casca"}>
       <header className="topo">
         <button type="button" className="topo-voltar" onClick={sair} aria-label="Voltar para a página inicial" title="Página inicial">
           <ChevronLeft size={24} strokeWidth={2.4} aria-hidden />
