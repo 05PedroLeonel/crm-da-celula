@@ -164,6 +164,7 @@ export class Motor {
   }
 
   private salvarProprios() {
+    if (this.expirada()) return; // gestão vencida: não fica nada neste aparelho
     const out: Record<string, Doc> = {};
     for (const [t, d] of this.docs) {
       const c = classificar(this.celula.base, t);
@@ -181,6 +182,7 @@ export class Motor {
   }
 
   private salvarBrutos() {
+    if (this.expirada()) return;
     const out: Record<string, Bruto> = {};
     for (const [t, b] of this.brutos) {
       const c = classificar(this.celula.base, t);
@@ -400,12 +402,13 @@ export class Motor {
   }
 
   private republicarAcessos(idx?: number) {
-    if (!this.lider || !this.relay) return;
+    if (!this.lider || !this.relay || this.expirada()) return;
     for (const a of this.acessos()) this.relay.publicar(a.topico, JSON.stringify(a.env), { reter: true, somente: idx });
   }
 
   /** Publica (retido) uma mensagem avulsa nos relays; carga vazia apaga. */
   publicarRetido(topico: string, carga: string): void {
+    if (carga && this.expirada()) return;
     this.relay?.publicar(topico, carga, { reter: true });
   }
 
@@ -674,6 +677,8 @@ export class Motor {
   }
 
   private async publicar(topico: string, somente?: number): Promise<void> {
+    // gestão temporária vencida: só a configuração (que diz que venceu) volta para os relays
+    if (this.expirada() && topico !== this.t.cfg) return;
     const c = classificar(this.celula.base, topico);
     const doc = this.docs.get(topico);
     if (!c || !doc || !this.souEscritor(c)) return;
@@ -715,7 +720,7 @@ export class Motor {
       k,
       setTimeout(() => {
         this.timersReenvio.delete(k);
-        if (this.fechado) return;
+        if (this.fechado || (this.expirada() && topico !== this.t.cfg)) return;
         const c = classificar(this.celula.base, topico);
         if (!c) return;
         if (!this.relay?.estaConectado(idx)) {
@@ -900,5 +905,28 @@ export class Motor {
 
   temConfiguracao(): boolean {
     return this.docs.has(this.t.cfg) && this.docs.has(this.t.org);
+  }
+
+  // ------------------------------------------------------------------ gestões temporárias
+
+  /** Validade da gestão (só as temporárias, criadas com a senha geral de líder). */
+  expiraEm(): number | null {
+    const v = this.docs.get(this.t.cfg)?.expiraEm?.[2];
+    return typeof v === "number" && Number.isFinite(v) ? v : null;
+  }
+
+  expirada(): boolean {
+    const e = this.expiraEm();
+    return e !== null && e < Date.now();
+  }
+
+  /**
+   * Gestão vencida: apaga dos relays tudo o que este aparelho conhece dela (documentos e acessos), menos a
+   * configuração, que fica para quem abrir o link saber que a gestão venceu.
+   */
+  apagarDosRelays(): void {
+    const alvos = new Set<string>([...this.docs.keys(), ...this.brutos.keys(), ...this.acessos().map((a) => a.topico)]);
+    alvos.delete(this.t.cfg);
+    for (const t of alvos) this.relay?.publicar(t, "", { reter: true });
   }
 }

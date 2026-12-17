@@ -41,6 +41,12 @@ function soLider(m: Motor) {
   if (!m.lider) throw new Error("Só líderes");
 }
 
+/** Gestão temporária (criada com a senha geral): quando vence. */
+export function validadeDe(m: Motor): { expiraEm?: number } {
+  const v = valor<unknown>(m.doc(m.t.cfg), "expiraEm");
+  return typeof v === "number" && Number.isFinite(v) ? { expiraEm: v } : {};
+}
+
 /** Nome da célula usado para entrar (fixo desde o primeiro acesso, mesmo que o nome mude depois). */
 export function nomeDeEntrada(m: Motor): string {
   return valor<string>(m.doc(m.t.cfg), "nomeEntrada") ?? valor<string>(m.doc(m.t.cfg), "nome") ?? "Célula";
@@ -93,7 +99,7 @@ export async function definirSenhaDaSala(m: Motor, senha: string, iteracoes = IT
   }
   const celula = nomeDeEntrada(m);
   const { topico, chave } = await chaveDeAcesso(celula, null, senha, iteracoes);
-  const dados: AcessoSala = { tipo: "sala", token: m.celula.token, celula, membros, t: Date.now() };
+  const dados: AcessoSala = { tipo: "sala", token: m.celula.token, celula, membros, t: Date.now(), ...validadeDe(m) };
   const env = await selarAcesso(chave, topico, dados);
   gravarRegistro(m, "sala", { nome: "", topico, env, senha, assinatura: assinaturaDaSala(m), t: Date.now() });
 }
@@ -128,6 +134,7 @@ export async function definirSenhaDaPessoa(m: Motor, id: string, senha: string, 
     priv,
     ...(CARGOS_LIDER.has(p.cargo) && m.lider ? { lider: m.lider } : {}),
     t: Date.now(),
+    ...validadeDe(m),
   };
   const env = await selarAcesso(chave, topico, dados);
   gravarRegistro(m, id, { nome, topico, env, senha, assinatura: assinaturaDaPessoa(m, id), t: Date.now() });
@@ -181,6 +188,8 @@ export interface NovaGestao {
   senha: string;
   /** qual dos líderes está criando (fica ligado a este aparelho) */
   quem: number;
+  /** gestão temporária (criada com a senha geral de líder): quando vence */
+  expiraEm?: number;
 }
 
 export async function criarGestao(
@@ -202,6 +211,7 @@ export async function criarGestao(
     vaults: [cofre],
     criadoEm: Date.now(),
     padrao: PADRAO_INICIAL,
+    ...(g.expiraEm ? { expiraEm: g.expiraEm, temporaria: true } : {}),
   });
   const org: Record<string, unknown> = {};
   FUNCOES_INICIAIS.forEach((f, ordem) => {

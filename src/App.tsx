@@ -1,9 +1,9 @@
 // Entrada do site: página inicial (entrar por nome e senha, criar a gestão de uma célula) ou a célula
 // aberta (pelo link #c=..., pelo convite &eu=... ou pela célula salva neste aparelho).
-import { BookOpen, CalendarDays, ChevronLeft, Crown, House, ListChecks, Menu, Sparkles, UserRound } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronLeft, Crown, Hourglass, House, ListChecks, Menu, Sparkles, UserRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as A from "./lib/armazenamento.ts";
-import { celulasSalvas, lembrarCelula } from "./lib/acesso.ts";
+import { celulasSalvas, esquecerCelula, lembrarCelula } from "./lib/acesso.ts";
 import { consolidarAntigas, enderecoBase, limparAntigos } from "./lib/acoes.ts";
 import { aceitarCadastros, avisoDeCadastros } from "./lib/cadastro.ts";
 import { abrirToken, chavePessoalDoEndereco, tokenDoEndereco } from "./lib/celula.ts";
@@ -27,7 +27,7 @@ import { PessoaDetalhe, Pessoas } from "./telas/Pessoas.tsx";
 import { Presenca } from "./telas/Presenca.tsx";
 import { Semana } from "./telas/Semana.tsx";
 import { SouLider } from "./telas/SouLider.tsx";
-import { Avatar, FotoCelula } from "./ui/comum.tsx";
+import { Avatar, Botao, FotoCelula } from "./ui/comum.tsx";
 import { ProvedorCelula, useCelula } from "./ui/contexto.tsx";
 
 /** Em localhost dá para usar relays locais: ?relay=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt */
@@ -164,19 +164,22 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
   const online = m.conexao.conectados > 0;
   const convite = m.conviteValido();
   const esperando = !!m.meuCadastro();
+  // Gestão temporária (criada com a senha geral de líder): mostra até quando vale; vencida, some.
+  const expiraEm = m.expiraEm();
+  const vencida = m.expirada();
 
   // Mantém o nome certo na lista de células salvas deste aparelho.
   const configurada = m.temConfiguracao();
   const nomeQuem = quem.pessoa?.nome ?? (quem.lider ? "Líder" : "");
   useEffect(() => {
-    if (configurada) lembrarCelula({ id: m.celula.id, token: m.celula.token, nome: v.nome, quem: nomeQuem, foto: v.foto });
-  }, [m, configurada, v.nome, nomeQuem, v.foto]);
+    if (configurada && !vencida) lembrarCelula({ id: m.celula.id, token: m.celula.token, nome: v.nome, quem: nomeQuem, foto: v.foto });
+  }, [m, configurada, vencida, v.nome, nomeQuem, v.foto]);
 
   // Aparelho de líder: aceita na hora quem se cadastrou pelo QR Code.
   const chegando = m.lider ? m.cadastrosRecebidos().length : 0;
   const versao = m.versao;
   useEffect(() => {
-    if (!chegando || !m.lider) return;
+    if (!chegando || !m.lider || vencida) return;
     const t = setTimeout(() => {
       void aceitarCadastros(m)
         .then((aceitos) => {
@@ -186,15 +189,17 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
         .catch(() => undefined);
     }, 250);
     return () => clearTimeout(t);
-  }, [m, chegando, versao, avisar]);
+  }, [m, chegando, versao, avisar, vencida]);
 
   // Aparelho de líder: refaz a senha da sala e as senhas por pessoa quando pessoas, cargos ou chaves mudam.
   const docOrg = m.doc(m.t.org);
   useEffect(() => {
-    if (!m.lider) return;
+    if (!m.lider || vencida) return;
     const t = setTimeout(() => void manterAcessos(m).catch(() => undefined), 4_000);
     return () => clearTimeout(t);
-  }, [m, docOrg]);
+  }, [m, docOrg, vencida]);
+
+  if (vencida) return <GestaoVencida sair={sair} />;
 
   let tela;
   switch (aba) {
@@ -284,6 +289,12 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
         <div className="faixa faixa-erro">Seu acesso mudou. Entre de novo com o seu nome e a senha, ou peça um link novo para o líder.</div>
       ))}
       {!configurada && <div className="faixa">Buscando os dados da célula… Se demorar, confira a internet.</div>}
+      {expiraEm && (
+        <div className="faixa">
+          Gestão de teste (criada com a senha geral): some sozinha em{" "}
+          {new Date(expiraEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.
+        </div>
+      )}
       {tela}
       <nav className="abas" aria-label="Seções">
         {ABAS.map((a) => (
@@ -299,6 +310,34 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
           </button>
         ))}
       </nav>
+    </div>
+  );
+}
+
+/** Gestão temporária que já venceu: some deste aparelho e dos relays. */
+function GestaoVencida({ sair }: { sair: () => void }) {
+  const { m } = useCelula();
+  useEffect(() => {
+    esquecerCelula(m.celula.id);
+    A.apagar("celula", true);
+    const t = setTimeout(() => m.apagarDosRelays(), 2_500);
+    return () => clearTimeout(t);
+  }, [m]);
+  return (
+    <div className="entrada">
+      <main className="entrada-conteudo">
+        <section className="cartao entrada-cartao centro">
+          <Hourglass size={36} aria-hidden />
+          <h2>Esta gestão era temporária e já venceu</h2>
+          <p className="dica">
+            Gestões criadas com a senha geral de líder duram 3 dias. Para continuar, um líder cria a gestão da célula com
+            a senha de líder dele.
+          </p>
+          <Botao tipo="primario" largo onClick={sair}>
+            Ir para a página inicial
+          </Botao>
+        </section>
+      </main>
     </div>
   );
 }

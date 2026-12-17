@@ -63,6 +63,8 @@ export interface AcessoSala {
   /** id da pessoa -> nome e chave (só membros e visitantes) */
   membros: Record<string, MembroSala>;
   t: number;
+  /** gestão temporária (criada com a senha geral): quando vence */
+  expiraEm?: number;
 }
 
 export interface AcessoPessoa {
@@ -75,6 +77,8 @@ export interface AcessoPessoa {
   /** líder e LT: as chaves dos líderes */
   lider?: SegredosLider;
   t: number;
+  /** gestão temporária (criada com a senha geral): quando vence */
+  expiraEm?: number;
 }
 
 export type Acesso = AcessoSala | AcessoPessoa;
@@ -95,12 +99,13 @@ export async function abrirAcesso(chave: CryptoKey, topico: string, env: unknown
   try {
     const d = JSON.parse(deUtf8(await C.decifrar(chave, env, topico))) as Partial<Acesso>;
     if (typeof d.token !== "string" || tokenDoEndereco(`#c=${d.token}`) !== d.token) return null;
+    const validade = typeof d.expiraEm === "number" && Number.isFinite(d.expiraEm) ? { expiraEm: d.expiraEm } : {};
     if (d.tipo === "sala") {
       const membros: Record<string, MembroSala> = {};
       for (const [id, m] of Object.entries((d as AcessoSala).membros ?? {})) {
         if (m && typeof m.nome === "string" && m.priv?.d && m.priv.x && m.priv.y) membros[id] = { nome: m.nome, priv: m.priv };
       }
-      return { tipo: "sala", token: d.token, celula: String(d.celula ?? ""), membros, t: Number(d.t) || 0 };
+      return { tipo: "sala", token: d.token, celula: String(d.celula ?? ""), membros, t: Number(d.t) || 0, ...validade };
     }
     if (d.tipo === "pessoa") {
       const p = d as AcessoPessoa;
@@ -114,6 +119,7 @@ export async function abrirAcesso(chave: CryptoKey, topico: string, env: unknown
         priv: p.priv?.d ? p.priv : null,
         ...(p.lider?.sig?.d && p.lider.dh?.d && typeof p.lider.lk === "string" ? { lider: p.lider } : {}),
         t: Number(p.t) || 0,
+        ...validade,
       };
     }
     return null;
@@ -122,7 +128,12 @@ export async function abrirAcesso(chave: CryptoKey, topico: string, env: unknown
   }
 }
 
-export type ResultadoBusca = { status: "achou"; dados: Acesso } | { status: "nao-achou" } | { status: "sem-conexao" };
+export type ResultadoBusca =
+  | { status: "achou"; dados: Acesso }
+  /** gestão temporária que já venceu */
+  | { status: "expirou" }
+  | { status: "nao-achou" }
+  | { status: "sem-conexao" };
 
 /** Procura um acesso nos relays: a mensagem fica retida, então chega logo depois de conectar. */
 export function buscarAcesso(
@@ -154,7 +165,7 @@ export function buscarAcesso(
           return;
         }
         void abrirAcesso(chave, topico, env).then((dados) => {
-          if (dados) fim({ status: "achou", dados });
+          if (dados) fim(dados.expiraEm && dados.expiraEm < Date.now() ? { status: "expirou" } : { status: "achou", dados });
         });
       },
       status: () => {},
@@ -172,6 +183,7 @@ export type ResultadoEntrar =
   | { status: "membro"; dados: AcessoSala; pessoa: string; priv: JsonWebKey }
   | { status: "sala-sem-nome"; dados: AcessoSala }
   | { status: "sala-varios"; dados: AcessoSala }
+  | { status: "expirou" }
   | { status: "nao-achou" }
   | { status: "sem-conexao" };
 
@@ -211,6 +223,7 @@ export async function entrar(
       return { status: m.status === "varios" ? "sala-varios" : "sala-sem-nome", dados: rs.dados };
     }
     if (!rp || !rs) return null;
+    if (rp.status === "expirou" || rs.status === "expirou") return { status: "expirou" };
     if (rp.status === "sem-conexao" && rs.status === "sem-conexao") return { status: "sem-conexao" };
     return { status: "nao-achou" };
   };

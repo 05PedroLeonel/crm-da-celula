@@ -247,3 +247,31 @@ test("acesso por nome e senha: normalização, chave e envelope", async () => {
   assert.equal(aberto?.tipo, "pessoa");
   assert.equal(await abrirAcesso(c.chave, c.topico, env), null, "outra chave não abre");
 });
+
+test("senhas de líder do site: pessoal, geral e validade nos acessos", async () => {
+  const { arquivoLideresValido, conferirSenhaLider, fecharLideres } = await import("../src/lib/porteiro.ts");
+  const { chaveDeAcesso, selarAcesso, abrirAcesso } = await import("../src/lib/acesso.ts");
+  const arq = await fecharLideres(
+    [
+      { senha: "Ana Lider-1", tipo: "pessoal" },
+      { senha: "BetoLider-2", tipo: "pessoal" },
+      { senha: "Geral da Rede", tipo: "geral" },
+    ],
+    100_000,
+  );
+  assert.ok(arquivoLideresValido(JSON.parse(JSON.stringify(arq))));
+  assert.equal(arq.cofres.length, 3);
+  assert.equal(await conferirSenhaLider(arq, "analider-1"), "pessoal", "espaços e maiúsculas não importam");
+  assert.equal(await conferirSenhaLider(arq, "BetoLider-2"), "pessoal");
+  assert.equal(await conferirSenhaLider(arq, "geraldarede"), "geral");
+  assert.equal(await conferirSenhaLider(arq, "BetoLider-3"), null);
+  assert.equal(await conferirSenhaLider(arq, ""), null);
+  assert.ok(!arquivoLideresValido({ ...arq, it: 10 }), "iterações fora do limite");
+
+  // Acesso de gestão temporária: abre com a validade; vencido, a busca diz que expirou.
+  const g = await criarGenese("Teste", ["senha-1234"], { iteracoes: 100_000 });
+  const a = await chaveDeAcesso("Teste", "Ana", "senha-1234", 1_000);
+  const env = await selarAcesso(a.chave, a.topico, { tipo: "pessoa", token: g.celula.token, celula: "Teste", pessoa: "p1", nome: "Ana", priv: null, t: 1, expiraEm: 123 });
+  const aberto = await abrirAcesso(a.chave, a.topico, env);
+  assert.equal(aberto?.expiraEm, 123);
+});

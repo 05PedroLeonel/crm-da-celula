@@ -1,21 +1,27 @@
 // Página inicial (sem célula aberta): explica o site, entra pelo nome e senha, cria a gestão de uma
 // célula nova e lista as células salvas neste aparelho.
+// Só líderes com senha criam a gestão (src/lib/porteiro.ts): a senha pessoal de líder cria para valer; a
+// senha geral (líder central) cria uma gestão temporária, de 3 dias. A senha que liberou não abre
+// gestão nenhuma: cada gestão tem as senhas dela.
 import {
   ArrowRight,
   BookOpen,
+  Check,
   HeartHandshake,
+  Hourglass,
   KeyRound,
   Link,
   ListChecks,
   LoaderCircle,
   Lock,
+  LockKeyhole,
   LogIn,
   Plus,
   ShieldCheck,
   Users,
   X,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import * as A from "../lib/armazenamento.ts";
 import {
   buscarAcesso,
@@ -30,9 +36,17 @@ import {
   senhaValida,
   type CelulaSalva,
 } from "../lib/acesso.ts";
-import { abrirToken, tokenDoEndereco } from "../lib/celula.ts";
+import { enderecoBase } from "../lib/acoes.ts";
+import { abrirToken, normalizarSenha, tokenDoEndereco } from "../lib/celula.ts";
 import { criarGestao } from "../lib/gestao.ts";
 import { Motor } from "../lib/motor.ts";
+import {
+  carregarLideres,
+  conferirSenhaLider,
+  DURACAO_TEMPORARIA,
+  type ArquivoLideres,
+  type TipoSenhaLider,
+} from "../lib/porteiro.ts";
 import { Botao, Campo, Folha, FotoCelula } from "../ui/comum.tsx";
 import { MenuSite, type DuvidaMenu } from "../ui/menuSite.tsx";
 
@@ -64,7 +78,7 @@ const DUVIDAS: DuvidaMenu[] = [
   },
   {
     p: "Sou líder: como crio a gestão da minha célula?",
-    r: "Em “Criar a gestão da minha célula”: o nome da célula, os nomes dos líderes e uma senha. Leva um minuto.",
+    r: "Em “Criar a gestão da minha célula”, com a senha de líder que você recebeu. Depois é só o nome da célula, os nomes dos líderes e a senha de vocês. Leva um minuto.",
   },
 ];
 
@@ -151,7 +165,7 @@ export function Entrada({ relays, aoAbrir, erro }: { relays: string[]; aoAbrir: 
                   <Opcao icone={Lock} titulo="Entrar na minha célula" texto="Com o nome da célula, o seu nome e a senha" onClick={() => setTela("entrar")} destaque={!salvas.length} />
                 </li>
                 <li>
-                  <Opcao icone={Plus} titulo="Criar a gestão da minha célula" texto="Para líderes: leva um minuto" onClick={() => setTela("criar")} />
+                  <Opcao icone={Plus} titulo="Criar a gestão da minha célula" texto="Só líderes com senha" onClick={() => setTela("criar")} />
                 </li>
                 <li>
                   <Opcao icone={Link} titulo="Recebi um link" texto="Cole o link que chegou no WhatsApp" onClick={() => setTela("link")} />
@@ -175,7 +189,7 @@ export function Entrada({ relays, aoAbrir, erro }: { relays: string[]; aoAbrir: 
           </>
         )}
         {tela === "entrar" && <Entrar relays={relays} voltar={() => setTela("menu")} irCriar={() => setTela("criar")} />}
-        {tela === "criar" && <Criar relays={relays} voltar={() => setTela("menu")} aoAbrir={aoAbrir} />}
+        {tela === "criar" && <CriarGestao relays={relays} voltar={() => setTela("menu")} aoAbrir={aoAbrir} />}
         {tela === "link" && <ColarLink voltar={() => setTela("menu")} />}
       </main>
       <footer className="entrada-rodape">
@@ -184,8 +198,8 @@ export function Entrada({ relays, aoAbrir, erro }: { relays: string[]; aoAbrir: 
       {lider && (
         <Folha titulo="Sou líder" fechar={() => setLider(false)}>
           <p className="dica">
-            Líderes e LTs entram na célula com o próprio nome e a senha de líder. Ainda não tem a gestão da sua célula?
-            Crie em um minuto.
+            Líderes e LTs entram na célula com o próprio nome e a senha deles. Ainda não tem a gestão da sua célula? Crie
+            com a senha de líder que você recebeu.
           </p>
           <section className="opcoes" aria-label="Opções do líder">
             <ul>
@@ -205,7 +219,7 @@ export function Entrada({ relays, aoAbrir, erro }: { relays: string[]; aoAbrir: 
                 <Opcao
                   icone={Plus}
                   titulo="Criar a gestão da minha célula"
-                  texto="Nome da célula, nomes dos líderes e uma senha"
+                  texto="Só líderes com senha"
                   onClick={() => {
                     setLider(false);
                     setTela("criar");
@@ -276,7 +290,7 @@ function Entrar({ relays, voltar, irCriar }: { relays: string[]; voltar: () => v
   const [celula, setCelula] = useState("");
   const [nome, setNome] = useState("");
   const [senha, setSenha] = useState("");
-  const [estado, setEstado] = useState<"" | "buscando" | "nao-achou" | "sem-conexao" | "sala-sem-nome" | "sala-varios">("");
+  const [estado, setEstado] = useState<"" | "buscando" | "nao-achou" | "sem-conexao" | "sala-sem-nome" | "sala-varios" | "expirou">("");
   const [soVer, setSoVer] = useState<{ token: string; nome: string } | null>(null);
   const pronto = normalizarCelula(celula).length >= 2 && normalizarNome(nome).length >= 2 && senhaValida(senha);
   return (
@@ -338,6 +352,11 @@ function Entrar({ relays, voltar, irCriar }: { relays: string[]; voltar: () => v
           Tem mais de uma pessoa com esse nome. Escreva o seu nome completo.
         </p>
       )}
+      {estado === "expirou" && (
+        <p className="erro" role="alert">
+          Essa gestão era temporária (criada com a senha geral) e já venceu. Peça ao líder para criar a gestão de novo.
+        </p>
+      )}
       <Botao tipo="primario" submit largo desativado={!pronto || estado === "buscando"}>
         {estado === "buscando" ? (
           <>
@@ -364,7 +383,113 @@ function Entrar({ relays, voltar, irCriar }: { relays: string[]; voltar: () => v
   );
 }
 
-function Criar({ relays, voltar, aoAbrir }: { relays: string[]; voltar: () => void; aoAbrir: (m: Motor) => void }) {
+/** Criar a gestão: primeiro a senha de líder (só líderes criam), depois os dados da célula. */
+function CriarGestao({ relays, voltar, aoAbrir }: { relays: string[]; voltar: () => void; aoAbrir: (m: Motor) => void }) {
+  const [liberado, setLiberado] = useState<{ senha: string; tipo: TipoSenhaLider } | null>(null);
+  if (!liberado) return <PortaoLider aoLiberar={(senha, tipo) => setLiberado({ senha, tipo })} voltar={voltar} />;
+  return <Criar relays={relays} voltar={voltar} aoAbrir={aoAbrir} tipo={liberado.tipo} senhaLiberou={liberado.senha} />;
+}
+
+const MAX_TENTATIVAS = 5;
+const JANELA_TENTATIVAS = 60_000;
+const tentativasRecentes = (): number[] =>
+  (A.ler<number[]>("tentativas-lider", true) ?? []).filter((t) => typeof t === "number" && t > Date.now() - JANELA_TENTATIVAS);
+
+function PortaoLider({ aoLiberar, voltar }: { aoLiberar: (senha: string, tipo: TipoSenhaLider) => void; voltar: () => void }) {
+  const [senha, setSenha] = useState("");
+  const [estado, setEstado] = useState<"" | "conferindo" | "senha" | "espera" | "sem-arquivo">("");
+  const arquivo = useRef<Promise<ArquivoLideres | null> | null>(null);
+  useEffect(() => {
+    arquivo.current ??= carregarLideres(enderecoBase());
+  }, []);
+  return (
+    <form
+      className="cartao entrada-cartao"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!senha.trim() || estado === "conferindo") return;
+        const lista = tentativasRecentes();
+        if (lista.length >= MAX_TENTATIVAS) return setEstado("espera");
+        setEstado("conferindo");
+        void (async () => {
+          const arq = await (arquivo.current ??= carregarLideres(enderecoBase()));
+          if (!arq) {
+            arquivo.current = null;
+            return setEstado("sem-arquivo");
+          }
+          const tipo = await conferirSenhaLider(arq, senha);
+          if (tipo) {
+            A.apagar("tentativas-lider", true);
+            aoLiberar(senha, tipo);
+            return;
+          }
+          A.gravar("tentativas-lider", [...lista, Date.now()], true);
+          setSenha("");
+          setEstado("senha");
+        })();
+      }}
+    >
+      <h2>
+        <LockKeyhole size={20} aria-hidden /> Criar a gestão: só para líderes
+      </h2>
+      <p className="dica">
+        Só líderes com senha criam a gestão de uma célula. Digite a senha de líder que você recebeu (com a senha geral, a
+        gestão é de teste e dura 3 dias).
+      </p>
+      <Campo rotulo="Senha de líder" tipo="password" valor={senha} mudar={setSenha} autoFocus autoComplete="off" max={100} />
+      {estado === "senha" && (
+        <p className="erro" role="alert">
+          Essa não é uma senha de líder. Confira e tente de novo (maiúsculas, acentos e espaços não fazem diferença).
+        </p>
+      )}
+      {estado === "espera" && (
+        <p className="erro" role="alert">
+          Muitas tentativas. Espere um minutinho e tente de novo.
+        </p>
+      )}
+      {estado === "sem-arquivo" && (
+        <p className="erro" role="alert">
+          Não consegui conferir a senha agora. Confira a internet e tente de novo.
+        </p>
+      )}
+      <Botao tipo="primario" submit largo desativado={!senha.trim() || estado === "conferindo"}>
+        {estado === "conferindo" ? (
+          <>
+            <LoaderCircle className="girar" size={18} aria-hidden /> Conferindo…
+          </>
+        ) : (
+          <>
+            Continuar <ArrowRight size={18} aria-hidden />
+          </>
+        )}
+      </Botao>
+      <p className="dica pequena">
+        <ShieldCheck size={14} aria-hidden /> A senha não fica guardada no site. Ela só libera a criação: cada gestão tem as
+        senhas dela.
+      </p>
+      <div className="entrada-links">
+        <button type="button" className="link" onClick={voltar}>
+          Voltar
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function Criar({
+  relays,
+  voltar,
+  aoAbrir,
+  tipo,
+  senhaLiberou,
+}: {
+  relays: string[];
+  voltar: () => void;
+  aoAbrir: (m: Motor) => void;
+  tipo: TipoSenhaLider;
+  /** a senha de líder que liberou a criação (a senha da célula precisa ser outra) */
+  senhaLiberou: string;
+}) {
   const [celula, setCelula] = useState("");
   const [lider, setLider] = useState("");
   const [lider2, setLider2] = useState("");
@@ -374,11 +499,14 @@ function Criar({ relays, voltar, aoAbrir }: { relays: string[]; voltar: () => vo
   const [estado, setEstado] = useState<"" | "criando" | "existe" | "sem-conexao" | "erro">("");
   const nomes = [lider, lider2].map((n) => n.trim()).filter(Boolean);
   const iguais = nomes.length === 2 && normalizarNome(nomes[0]) === normalizarNome(nomes[1]);
+  const temporaria = tipo === "geral";
+  const igualAutorizacao = !!senha && normalizarSenha(senha) === normalizarSenha(senhaLiberou);
   const pronto =
     normalizarCelula(celula).length >= 2 &&
     normalizarNome(lider).length >= 2 &&
     !iguais &&
     senhaValida(senha) &&
+    !igualAutorizacao &&
     senha === senha2 &&
     estado !== "criando";
   return (
@@ -395,7 +523,8 @@ function Criar({ relays, voltar, aoAbrir }: { relays: string[]; voltar: () => vo
             const r = await buscarAcesso(topico, chave, relays);
             if (r.status === "achou") return setEstado("existe");
             if (r.status === "sem-conexao") return setEstado("sem-conexao");
-            const { motor } = await criarGestao({ celula, lideres: nomes, senha, quem: Math.min(quem, nomes.length - 1) }, relays);
+            const expiraEm = temporaria ? Date.now() + DURACAO_TEMPORARIA : undefined;
+            const { motor } = await criarGestao({ celula, lideres: nomes, senha, quem: Math.min(quem, nomes.length - 1), expiraEm }, relays);
             motor.conectar();
             for (let i = 0; i < 40 && motor.conexao.conectados === 0; i++) await new Promise((ok) => setTimeout(ok, 250));
             await motor.publicarPendentes();
@@ -413,6 +542,18 @@ function Criar({ relays, voltar, aoAbrir }: { relays: string[]; voltar: () => vo
       <h2>
         <Plus size={20} aria-hidden /> Criar a gestão da célula
       </h2>
+      <p className="faixa-local faixa-ok">
+        <Check size={16} aria-hidden /> {temporaria ? "Senha geral conferida" : "Senha de líder conferida"}
+      </p>
+      {temporaria && (
+        <p className="faixa-local faixa-alerta">
+          <Hourglass size={16} aria-hidden />
+          <span>
+            Com a senha geral, a gestão é <strong>temporária</strong>: serve para testar, fica disponível por 3 dias e
+            depois some sozinha.
+          </span>
+        </p>
+      )}
       <p className="dica">
         Vocês dois entram com o próprio nome e esta senha. Lá dentro dá para trocar a senha de cada um, criar a senha da sala para os membros e
         as senhas dos LTs.
@@ -438,6 +579,13 @@ function Criar({ relays, voltar, aoAbrir }: { relays: string[]; voltar: () => vo
       <Campo rotulo={`Senha da célula (mínimo ${MIN_SENHA} caracteres)`} tipo="password" valor={senha} mudar={setSenha} autoComplete="new-password" max={100} />
       <Campo rotulo="Repita a senha" tipo="password" valor={senha2} mudar={setSenha2} autoComplete="new-password" max={100} />
       {senha2 && senha !== senha2 && <p className="erro">As senhas não são iguais.</p>}
+      {igualAutorizacao && (
+        <p className="erro">
+          {temporaria
+            ? "Use uma senha diferente da senha geral: muita gente sabe a geral."
+            : "Use uma senha diferente da senha de líder que liberou o “Criar”: esta é a senha de vocês nesta célula."}
+        </p>
+      )}
       {estado === "existe" && (
         <p className="erro" role="alert">
           Já existe uma célula com esse nome, esse líder e essa senha. Entre por “Entrar na minha célula”, ou use outra senha.

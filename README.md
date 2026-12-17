@@ -19,8 +19,14 @@ Site: https://05pedroleonel.github.io/crm-da-celula/
 
 - **Página inicial**: explica o site, tem **Entrar na minha célula**, **Criar a gestão da minha célula** e as células
   salvas no aparelho. A seta **‹** no topo de qualquer tela volta para ela; o nome da célula leva ao Início.
-- **Criar**: nome da célula, nome do líder, nome da líder e a senha da célula. Os dois líderes entram com o próprio nome
-  e essa senha.
+- **Criar**: só líderes com senha. Primeiro vem a **senha de líder do site** (`public/lideres.json`, cofres cifrados;
+  as senhas não ficam no código):
+  - **senha pessoal de líder** (uma por líder): cria a gestão da célula para valer;
+  - **senha geral** (líder central): cria uma gestão **de teste, temporária**, que dura 3 dias. Depois de vencer, o
+    login diz que venceu e a gestão some do aparelho e dos relays.
+
+  A senha que liberou não abre gestão nenhuma. Depois vêm o nome da célula, o nome do líder, o nome da líder e a
+  senha da célula (diferente da que liberou). Os dois líderes entram com o próprio nome e essa senha.
 - **Entrar**: nome da célula + seu nome + senha.
   - **Membros** usam a **senha da sala** (Configurações → Senha da sala).
   - **Líder, LT, núcleo e braço direito** usam a **senha por pessoa** (Configurações → Senhas por pessoa). Líder e LT
@@ -116,5 +122,8 @@ npm run build
 - Criar uma célula: `node scripts/criar-celula.ts "Nome" pessoas.json`, com as senhas de líder na entrada padrão (uma
   por linha). Grava a gênese em `public/celulas/<id>.json` e mostra o link. O link é a chave da célula: não vai
   para o código.
+- Senhas de líder do site (liberam o Criar): `node scripts/senhas-lideres.ts < senhas.txt`, uma senha por linha (as
+  que começam com `geral:` são senhas gerais). Regrava `public/lideres.json` inteiro: mande sempre a lista completa.
+  Os cofres usam o mesmo sal, então a conferência deriva a senha uma vez só.
 - Publicação: a cada push na `main`, o GitHub Actions roda os testes, compila e publica no GitHub Pages.
 - Cópia de segurança: Configurações → Baixar cópia (arquivo criptografado). Guarde uma vez por mês.
