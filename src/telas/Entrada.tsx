@@ -233,7 +233,7 @@ function Entrar({ relays, voltar, irCriar }: { relays: string[]; voltar: () => v
         <strong>Membro:</strong> use a senha da sala que o líder passou. <strong>Líder, LT, núcleo e braço direito:</strong> use a sua
         senha.
       </p>
-      <Campo rotulo="Nome da célula" valor={celula} mudar={setCelula} placeholder="Ex.: Soma" autoFocus max={50} />
+      <Campo rotulo="Nome da célula" valor={celula} mudar={setCelula} placeholder="Ex.: Ágape" autoFocus max={50} />
       <Campo rotulo="Seu nome" valor={nome} mudar={setNome} placeholder="Como o líder te cadastrou" max={60} autoComplete="name" />
       <Campo rotulo="Senha" tipo="password" valor={senha} mudar={setSenha} autoComplete="current-password" max={100} />
       {estado === "nao-achou" && (
@@ -336,7 +336,7 @@ function Criar({ relays, voltar, aoAbrir }: { relays: string[]; voltar: () => vo
         Vocês dois entram com o próprio nome e esta senha. Lá dentro dá para trocar a senha de cada um, criar a senha da sala para os membros e
         as senhas dos LTs.
       </p>
-      <Campo rotulo="Nome da célula" valor={celula} mudar={setCelula} placeholder="Ex.: Soma" autoFocus max={50} />
+      <Campo rotulo="Nome da célula" valor={celula} mudar={setCelula} placeholder="Ex.: Ágape" autoFocus max={50} />
       <div className="duas-colunas">
         <Campo rotulo="Nome do líder" valor={lider} mudar={setLider} max={60} />
         <Campo rotulo="Nome da líder" valor={lider2} mudar={setLider2} max={60} placeholder="Se tiver" />
