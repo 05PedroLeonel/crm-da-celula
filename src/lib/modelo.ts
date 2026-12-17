@@ -314,6 +314,8 @@ export interface SemanaVista {
 
 export interface Visao {
   nome: string;
+  /** foto da célula (data URL) */
+  foto?: string;
   padrao: Padrao;
   pessoas: Map<string, Pessoa>;
   funcoes: Array<Funcao & { id: string }>;
@@ -580,8 +582,10 @@ export function montarVisao(f: Fontes): Visao {
     return out;
   }
 
+  const fotoCelula = valor<string>(f.cfg, "foto");
   return {
     nome: valor<string>(f.cfg, "nome") ?? "Célula",
+    foto: typeof fotoCelula === "string" && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(fotoCelula) ? fotoCelula : undefined,
     padrao,
     pessoas,
     funcoes,

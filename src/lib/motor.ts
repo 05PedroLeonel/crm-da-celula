@@ -41,6 +41,14 @@ interface Bruto {
 
 const LIMITE_RECEBIDO = 200_000;
 
+/** Cadastro que este aparelho mandou pelo QR Code (fica reenviando até um líder aceitar). */
+export interface CadastroEnviado {
+  topico: string;
+  env: unknown;
+  nome: string;
+  t: number;
+}
+
 export class Motor {
   readonly celula: Celula;
   readonly t: Topicos;
@@ -129,6 +137,7 @@ export class Motor {
 
   private async carregar() {
     this.eu = A.ler<ChavePessoal>(`${this.arm}.eu`) ?? null;
+    this.cadEnviado = A.ler<CadastroEnviado>(`${this.arm}.cadastro`) ?? null;
     this.lider = A.ler<SegredosLider>(`${this.arm}.lider`) ?? null;
     const proprios = A.ler<Record<string, Doc>>(`${this.arm}.proprios`) ?? {};
     for (const [t, d] of Object.entries(proprios)) {
@@ -264,6 +273,7 @@ export class Motor {
 
   private aoConectar(idx: number) {
     this.republicarAcessos(idx);
+    this.reenviarMeuCadastro(idx);
     this.vistos[idx] = new Set();
     for (const t of [...(this.sujos[idx] ?? [])]) this.agendarReenvio(t, idx, 300 + Math.random() * 700);
     clearTimeout(this.timersAusentes[idx]);
@@ -288,6 +298,90 @@ export class Motor {
       if (c && this.interessa(c)) r.add(t);
     }
     return [...r];
+  }
+
+  // ------------------------------------------------------------------ cadastros pelo QR Code
+
+  /** Cadastros que chegaram (cifrados para os líderes). Guardados mesmo sem ser líder ainda. */
+  private cadastros = new Map<string, unknown>();
+
+  private receberCadastro(topico: string, carga: Uint8Array) {
+    if (!carga.length) {
+      const meu = this.meuCadastro();
+      // O líder aceitou e limpou: este aparelho para de reenviar.
+      if (meu?.topico === topico) this.esquecerMeuCadastro();
+      if (this.cadastros.delete(topico) || meu?.topico === topico) this.notificar();
+      return;
+    }
+    if (carga.length > 80_000 || (this.cadastros.size >= 300 && !this.cadastros.has(topico))) return;
+    try {
+      this.cadastros.set(topico, JSON.parse(deUtf8(carga)));
+      if (this.lider) this.notificar();
+    } catch {
+      /* ignora */
+    }
+  }
+
+  /** Cadastros que chegaram pelo QR Code (só os aparelhos de líder conseguem abrir). */
+  cadastrosRecebidos(): Array<[string, unknown]> {
+    const meu = this.meuCadastro()?.topico;
+    return [...this.cadastros.entries()].filter(([t]) => t !== meu);
+  }
+
+  esquecerCadastroRecebido(topico: string): void {
+    this.cadastros.delete(topico);
+    this.publicarRetido(topico, "");
+  }
+
+  private cadEnviado: CadastroEnviado | null = null;
+
+  /** O cadastro que este aparelho mandou e que ainda espera um líder aceitar. */
+  meuCadastro(): CadastroEnviado | null {
+    const c = this.cadEnviado;
+    if (c && Date.now() - (c.t ?? 0) > 30 * 86_400_000) {
+      this.esquecerMeuCadastro();
+      return null;
+    }
+    return c;
+  }
+
+  definirMeuCadastro(c: CadastroEnviado | null): void {
+    if (!c) {
+      this.esquecerMeuCadastro();
+      this.notificar();
+      return;
+    }
+    this.cadEnviado = c;
+    A.gravar(`${this.arm}.cadastro`, c);
+    this.publicarRetido(c.topico, JSON.stringify(c.env));
+    this.notificar();
+  }
+
+  private esquecerMeuCadastro() {
+    this.cadEnviado = null;
+    A.apagar(`${this.arm}.cadastro`);
+  }
+
+  private reenviarMeuCadastro(idx?: number) {
+    const c = this.meuCadastro();
+    if (!c || !this.relay) return;
+    this.relay.publicar(c.topico, JSON.stringify(c.env), { reter: true, somente: idx });
+  }
+
+  /** Quando a chave deste aparelho passa a valer (líder aceitou o cadastro), manda o documento próprio de novo. */
+  private validoAntes: boolean | null = null;
+  private conferirMeuAcesso() {
+    const v = this.conviteValido();
+    if (v === true && this.validoAntes === false && this.eu) {
+      const meu = this.meuCadastro();
+      if (meu && meu.topico === this.t.cad(this.eu.id)) {
+        this.esquecerMeuCadastro();
+        // Os líderes já aceitaram: limpa o que ficou retido nos relays (se ainda tiver).
+        this.publicarRetido(meu.topico, "");
+      }
+      if (this.docs.has(this.t.m(this.eu.id))) this.agendarPublicacao(this.t.m(this.eu.id), 400);
+    }
+    if (v !== null) this.validoAntes = v;
   }
 
   // ------------------------------------------------------------------ acessos (entrar por nome e senha)
@@ -330,6 +424,10 @@ export class Motor {
   private receber(topico: string, carga: Uint8Array, idx: number) {
     const c = classificar(this.celula.base, topico);
     if (!c) return;
+    if (c.tipo === "cad") {
+      this.receberCadastro(topico, carga);
+      return;
+    }
     if (carga.length === 0) {
       this.vistos[idx]?.delete(topico);
       if ((this.docs.has(topico) || this.brutos.has(topico)) && this.interessa(c))
@@ -430,6 +528,7 @@ export class Motor {
   }
 
   private aoMudar(topico: string, c: Classificado, novas: string[], remoto: boolean) {
+    if (c.tipo === "org") this.conferirMeuAcesso();
     if (c.tipo === "cfg" || c.tipo === "org") {
       this.repetirPendentes();
       if (c.tipo === "org") this.revalidarPessoas(novas);
@@ -649,6 +748,7 @@ export class Motor {
   async definirPessoa(eu: ChavePessoal | null): Promise<void> {
     if (eu) await C.importarAssinaturaPriv(eu.priv);
     this.eu = eu;
+    this.validoAntes = this.conviteValido();
     if (eu) A.gravar(`${this.arm}.eu`, eu);
     else A.apagar(`${this.arm}.eu`);
     this.cacheChaves.clear();

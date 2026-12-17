@@ -1,11 +1,13 @@
-import { Cake, KeyRound, Link, Pencil, Phone, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
+import { Cake, KeyRound, Link, Pencil, Phone, QrCode, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 import { apagarPessoa, gerarConvite, linkConvite, novoId, salvarPessoa } from "../lib/acoes.ts";
+import { cadastroDe, cadastrosGuardados } from "../lib/cadastro.ts";
 import { CARGOS_COM_SENHA, nomeDeEntrada, registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
 import { CARGOS, dataCurta, nomeCargo, type Cargo, type Pessoa } from "../lib/modelo.ts";
-import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Iniciais, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoPessoa, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
+import { CadastroNaFicha } from "./Cadastro.tsx";
 
 const ORDEM_CARGO: Record<Cargo, number> = { lider: 0, lt: 1, nucleo: 2, braco: 3, membro: 4, visitante: 5 };
 const COR_CARGO: Record<Cargo, "azul" | "roxa" | "verde" | "amarela" | "neutra"> = {
@@ -30,7 +32,8 @@ function anivDaTela(t: string): string {
 }
 
 export function Pessoas() {
-  const { v, quem, ir } = useCelula();
+  const { m, v, quem, ir } = useCelula();
+  const faltaCelulaIn = quem.lider ? cadastrosGuardados(m).filter((c) => !c.celulaIn).length : 0;
   const [busca, setBusca] = useState("");
   const [nova, setNova] = useState(false);
   const [verInativos, setVerInativos] = useState(false);
@@ -58,6 +61,24 @@ export function Pessoas() {
       }
     >
       {quem.lider && (
+        <Cartao onClick={() => ir("/cadastros")}>
+          <div className="linha-item">
+            <div className="linha-icone">
+              <QrCode size={20} aria-hidden />
+              <div>
+                <strong>QR Code e cadastros</strong>
+                <div className="dica">
+                  {faltaCelulaIn
+                    ? `${faltaCelulaIn} ${faltaCelulaIn === 1 ? "cadastro" : "cadastros"} para passar para o célula.in`
+                    : "Quem chega escaneia, preenche os dados e já entra"}
+                </div>
+              </div>
+            </div>
+            {faltaCelulaIn > 0 && <Tag cor="amarela">{faltaCelulaIn}</Tag>}
+          </div>
+        </Cartao>
+      )}
+      {quem.lider && (
         <Cartao onClick={() => ir("/convites")}>
           <div className="linha-item">
             <div className="linha-icone">
@@ -84,7 +105,7 @@ export function Pessoas() {
             return (
               <Cartao key={id} onClick={podeAbrir ? () => ir(`/pessoa/${id}`) : undefined}>
                 <div className="linha-icone">
-                  <Iniciais nome={p.nome} />
+                  <FotoPessoa id={id} nome={p.nome} />
                   <div className="cresce">
                     <div className="linha-item">
                       <strong>{p.nome}</strong>
@@ -178,11 +199,13 @@ export function PessoaDetalhe({ id }: { id: string }) {
   const link = quem.lider ? linkConvite(m, id) : null;
   const semanasComPresenca = quem.lider ? v.semanas.filter((s) => v.presenca(s.id).presentes.length > 0).slice(0, 8) : [];
   const veio = semanasComPresenca.filter((s) => v.presenca(s.id).presentes.includes(id)).length;
+  const cad = quem.lider ? cadastroDe(m, id) : null;
 
   return (
     <Tela
       titulo={p.nome}
-      subtitulo={nomeCargo(p.cargo)}
+      subtitulo={`${nomeCargo(p.cargo)}${cad && cad.nome !== p.nome ? ` · ${cad.nome}` : ""}`}
+      antes={<FotoPessoa id={id} nome={p.nome} grande />}
       voltar={() => ir("/pessoas")}
       acoes={quem.lider && <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar" onClick={() => setEditando(true)} />}
     >
@@ -211,6 +234,8 @@ export function PessoaDetalhe({ id }: { id: string }) {
           </div>
         )}
       </Cartao>
+
+      <CadastroNaFicha id={id} />
 
       {quem.lider && semanasComPresenca.length > 0 && (
         <Secao titulo="Presença">
@@ -304,7 +329,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
             tipo="perigo"
             icone={Trash2}
             onClick={() =>
-              confirm(`Apagar ${p.nome} de vez? Some o cadastro, o link e a avaliação.`) &&
+              confirm(`Apagar ${p.nome} de vez? Some da lista, junto com o link e a avaliação. O cadastro do QR Code (se tiver) continua em Cadastros.`) &&
               acao(() => {
                 apagarPessoa(m, id);
                 ir("/pessoas");

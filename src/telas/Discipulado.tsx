@@ -12,7 +12,7 @@ import {
   ultimosEncontros,
 } from "../lib/acoes.ts";
 import { dataCurta, dataLonga, dataValida, hojeISO, type NotaCifrada } from "../lib/modelo.ts";
-import { Botao, Campo, Cartao, Folha, Iniciais, Secao, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, Campo, Cartao, Folha, FotoPessoa, Secao, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 /** Chave das anotações aberta nesta aba (some ao recarregar). */
@@ -53,7 +53,7 @@ function QuemDiscipulaQuem() {
       <div className="lista-disc">
         {pessoas.map(([id, p]) => (
           <div key={id} className="linha-disc">
-            <Iniciais nome={p.nome} />
+            <FotoPessoa id={id} nome={p.nome} />
             <div className="cresce">
               <strong>{p.nome}</strong>
               <div className="dica pequena">{ultimos.get(id) ? `Último encontro ${dataCurta(ultimos.get(id) as string)}` : "Sem encontro registrado"}</div>
@@ -162,7 +162,7 @@ function Discipulo({ id, nome, chave }: { id: string; nome: string; chave: Crypt
     <Cartao>
       <div className="linha-item">
         <div className="linha-icone">
-          <Iniciais nome={nome} />
+          <FotoPessoa id={id} nome={nome} />
           <div>
             <strong>{nome}</strong>
             <div className="dica">{notas.length ? `${notas.length} encontro(s) · último ${dataLonga(notas[0].data)}` : "Nenhum encontro registrado"}</div>

@@ -84,7 +84,8 @@ function assinaturaDaSala(m: Motor): string {
 export async function definirSenhaDaSala(m: Motor, senha: string, iteracoes = ITERACOES_ACESSO): Promise<void> {
   soLider(m);
   fixarNomeDeEntrada(m);
-  for (const [id] of membrosDaSala(m)) await chaveDaPessoa(m, id);
+  // Quem ainda não tem chave ganha uma agora (quem já tem não muda: o aparelho dela continua valendo).
+  for (const [id, p] of membrosDaSala(m)) if (!p.chave) await gerarConvite(m, id);
   const membros: Record<string, MembroSala> = {};
   for (const [id, p] of membrosDaSala(m)) {
     const priv = chaveDoConvite(m, id);

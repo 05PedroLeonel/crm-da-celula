@@ -13,12 +13,17 @@ import {
   ListChecks,
   MapPin,
   Plus,
+  QrCode,
+  ClipboardList,
+  IdCard,
+  Hourglass,
   Users,
   X,
 } from "lucide-react";
 import { useState } from "react";
 import * as A from "../lib/armazenamento.ts";
 import { abrirSemana } from "../lib/acoes.ts";
+import { cadastrosGuardados } from "../lib/cadastro.ts";
 import { registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeAniversario, pendencias } from "../lib/mensagem.ts";
 import {
@@ -35,6 +40,8 @@ import {
 } from "../lib/modelo.ts";
 import { Botao, BotaoWhats, Cartao, Secao, Tag, Tela } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
+import { cadastroFeitoAqui } from "./Cadastro.tsx";
+import { FotoDaCelula } from "./FotoDaCelula.tsx";
 
 export function Inicio() {
   const { m, v, quem, ir } = useCelula();
@@ -60,10 +67,13 @@ export function Inicio() {
   return (
     <Tela
       titulo={quem.pessoa ? `Oi, ${quem.pessoa.nome.split(" ")[0]}!` : v.nome}
-      subtitulo={`Célula toda ${diaDaSemana(dataPadrao).toLowerCase()}, ${horaCurta(v.padrao.inicio)} · ${ativos} ${ativos === 1 ? "pessoa" : "pessoas"}`}
+      subtitulo={`${quem.pessoa ? `${v.nome} · ` : ""}${diaDaSemana(dataPadrao)}, ${horaCurta(v.padrao.inicio)} · ${ativos} ${ativos === 1 ? "pessoa" : "pessoas"}`}
+      antes={<FotoDaCelula tamanho={54} />}
     >
-      {!quem.eu && !quem.lider && <SoOlhando />}
+      {!quem.eu && !quem.lider && (m.meuCadastro() ? <CadastroEsperando /> : <SoOlhando />)}
       {quem.lider && <PrimeirosPassos />}
+      {quem.lider && <CadastroPeloQr />}
+      {!quem.lider && quem.eu && quem.pessoa && quem.pessoa.cargo !== "lider" && quem.pessoa.cargo !== "lt" && <CompletarCadastro />}
 
       <Secao titulo="Próxima célula">
         {sem ? (
@@ -253,11 +263,104 @@ function SoOlhando() {
     <Cartao>
       <h2 className="cartao-titulo">Você está só olhando</h2>
       <p className="dica">
-        Para editar a sua parte, volte na página inicial (no <strong>‹</strong> lá em cima) e entre com o nome da célula, o seu nome e a senha
-        da sala. Também dá para abrir pelo link pessoal que o líder mandar.
+        Faça seu cadastro para entrar na célula e editar a sua parte. Se você já tem senha, volte na página inicial (no <strong>‹</strong> lá
+        em cima) e entre com o nome da célula, o seu nome e a senha da sala.
       </p>
-      <Botao icone={KeyRound} onClick={() => ir("/lider")}>
-        Sou líder
+      <div className="botoes">
+        <Botao tipo="primario" icone={IdCard} onClick={() => ir("/cadastro")}>
+          Fazer meu cadastro
+        </Botao>
+        <Botao icone={KeyRound} onClick={() => ir("/lider")}>
+          Sou líder
+        </Botao>
+      </div>
+    </Cartao>
+  );
+}
+
+/** Quem se cadastrou pelo QR Code e ainda espera um líder abrir o site. */
+function CadastroEsperando() {
+  const { m } = useCelula();
+  const c = m.meuCadastro();
+  return (
+    <Cartao className="cartao-espera">
+      <div className="linha-icone">
+        <Hourglass size={22} aria-hidden />
+        <div>
+          <strong>Cadastro enviado{c?.nome ? `, ${c.nome.split(" ")[0]}` : ""}!</strong>
+          <div className="dica">
+            Você já vê tudo da célula. Assim que um líder abrir o site, seu nome entra na lista e você pode editar a sua parte.
+          </div>
+        </div>
+      </div>
+    </Cartao>
+  );
+}
+
+/** Líder: QR Code para quem chega e o que falta passar para o célula.in. */
+function CadastroPeloQr() {
+  const { m, ir } = useCelula();
+  const todos = cadastrosGuardados(m);
+  const falta = todos.filter((c) => !c.celulaIn).length;
+  const hoje = todos.filter((c) => new Date(c.t).toDateString() === new Date().toDateString()).length;
+  return (
+    <Secao titulo="Cadastro pelo QR Code">
+      <Cartao className="cartao-qr">
+        <div className="linha-icone">
+          <QrCode size={26} aria-hidden />
+          <div>
+            <strong>Quem chegar escaneia e já entra</strong>
+            <div className="dica">
+              {falta
+                ? `${falta} ${falta === 1 ? "cadastro" : "cadastros"} para passar para o célula.in${hoje ? ` · ${hoje} hoje` : ""}`
+                : todos.length
+                  ? "Tudo passado para o célula.in."
+                  : "Nome, celular, e-mail e nascimento chegam direto aqui."}
+            </div>
+          </div>
+        </div>
+        <div className="botoes">
+          <Botao tipo="primario" icone={QrCode} onClick={() => ir("/qrcode")}>
+            Mostrar QR Code
+          </Botao>
+          <Botao icone={ClipboardList} onClick={() => ir("/cadastros")}>
+            Cadastros{falta ? ` (${falta})` : ""}
+          </Botao>
+        </div>
+      </Cartao>
+    </Secao>
+  );
+}
+
+/** Membro: lembrete para mandar e-mail, celular e nascimento (some quando manda ou fecha). */
+function CompletarCadastro() {
+  const { m, quem, ir } = useCelula();
+  const chave = `c.${m.celula.id}.cad-lembrete-oculto`;
+  const [oculto, setOculto] = useState(() => A.ler<boolean>(chave) === true);
+  if (oculto || cadastroFeitoAqui(m.celula.id, quem.eu) || m.meuCadastro()) return null;
+  return (
+    <Cartao className="cartao-espera">
+      <div className="linha-item">
+        <div className="linha-icone">
+          <IdCard size={22} aria-hidden />
+          <div>
+            <strong>Complete seu cadastro</strong>
+            <div className="dica">Os líderes precisam do seu e-mail e da data de nascimento para o célula.in.</div>
+          </div>
+        </div>
+        <Botao
+          pequeno
+          tipo="fantasma"
+          icone={X}
+          titulo="Esconder"
+          onClick={() => {
+            A.gravar(chave, true);
+            setOculto(true);
+          }}
+        />
+      </div>
+      <Botao tipo="primario" icone={IdCard} onClick={() => ir("/cadastro")}>
+        Completar agora
       </Botao>
     </Cartao>
   );

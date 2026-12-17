@@ -2,6 +2,7 @@
 import { Check, ChevronLeft, Copy, MessageCircle, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import type { Visao } from "../lib/modelo.ts";
+import { useCelula } from "./contexto.tsx";
 
 type Icone = ComponentType<{ size?: number; strokeWidth?: number; "aria-hidden"?: boolean }>;
 
@@ -95,12 +96,15 @@ export function Tela({
   acoes,
   children,
   subtitulo,
+  antes,
 }: {
   titulo: string;
   voltar?: () => void;
   acoes?: ReactNode;
   children: ReactNode;
   subtitulo?: ReactNode;
+  /** algo antes do título (ex.: a foto da célula) */
+  antes?: ReactNode;
 }) {
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -113,6 +117,7 @@ export function Tela({
             <ChevronLeft size={22} aria-hidden />
           </button>
         )}
+        {antes && <div className="tela-antes">{antes}</div>}
         <div className="tela-titulos">
           <h1>{titulo}</h1>
           {subtitulo && <p className="subtitulo">{subtitulo}</p>}
@@ -168,6 +173,9 @@ export function Campo({
   inputMode,
   autoComplete,
   max,
+  erro,
+  maxData,
+  extra,
 }: {
   rotulo: string;
   valor: string;
@@ -181,11 +189,20 @@ export function Campo({
   inputMode?: "text" | "tel" | "numeric" | "url" | "email";
   autoComplete?: string;
   max?: number;
+  /** mensagem de erro embaixo do campo */
+  erro?: string | false;
+  /** campo de data: maior data aceita (AAAA-MM-DD) */
+  maxData?: string;
+  /** algo do lado do rótulo (ex.: idade calculada) */
+  extra?: ReactNode;
 }) {
   const id = useId();
   return (
-    <label className="campo" htmlFor={id}>
-      <span className="campo-rotulo">{rotulo}</span>
+    <label className={`campo${erro ? " campo-com-erro" : ""}`} htmlFor={id}>
+      <span className="campo-rotulo">
+        {rotulo}
+        {extra}
+      </span>
       {multilinha ? (
         <textarea
           id={id}
@@ -206,9 +223,12 @@ export function Campo({
           inputMode={inputMode}
           autoComplete={autoComplete ?? "off"}
           maxLength={max ?? 300}
+          max={maxData}
+          aria-invalid={erro ? true : undefined}
           onChange={(e) => mudar(e.target.value)}
         />
       )}
+      {erro && <span className="campo-erro">{erro}</span>}
       {dica && <span className="campo-dica">{dica}</span>}
     </label>
   );
@@ -321,4 +341,26 @@ export function Iniciais({ nome, grande }: { nome: string; grande?: boolean }) {
 export function Avatar({ nome, foto, grande }: { nome: string; foto?: string; grande?: boolean }) {
   if (foto) return <img className={`avatar${grande ? " avatar-grande" : ""}`} src={foto} alt="" />;
   return <Iniciais nome={nome} grande={grande} />;
+}
+
+/** Foto (ou iniciais) de uma pessoa da célula. */
+export function FotoPessoa({ id, nome, grande }: { id: string; nome: string; grande?: boolean }) {
+  const { v } = useCelula();
+  return <Avatar nome={nome} foto={v.perfis.get(id)?.foto} grande={grande} />;
+}
+
+/** Foto da célula (ou o desenho padrão). */
+export function FotoCelula({ foto, nome, tamanho = 40, className = "" }: { foto?: string; nome: string; tamanho?: number; className?: string }) {
+  const estilo = { width: tamanho, height: tamanho };
+  if (foto) return <img className={`foto-celula ${className}`} src={foto} alt={`Foto da ${nome}`} style={estilo} />;
+  return (
+    <span className={`foto-celula foto-celula-vazia ${className}`} style={estilo} aria-hidden>
+      <svg viewBox="0 0 40 40" width={tamanho * 0.62} height={tamanho * 0.62}>
+        <circle cx="14" cy="15" r="5.5" fill="currentColor" opacity=".85" />
+        <circle cx="26" cy="15" r="5.5" fill="currentColor" opacity=".55" />
+        <path d="M4 33c1.6-6 5.6-9 10-9s8.4 3 10 9z" fill="currentColor" opacity=".85" />
+        <path d="M17 33c1.6-6 5.6-9 9-9s7.4 3 9 9z" fill="currentColor" opacity=".55" />
+      </svg>
+    </span>
+  );
 }

@@ -1,11 +1,12 @@
-import { BookOpen, Camera, CalendarCheck, GraduationCap, HeartHandshake, KeyRound, Lightbulb, LogOut, Pencil, Star } from "lucide-react";
+import { BookOpen, Camera, CalendarCheck, GraduationCap, HeartHandshake, Hourglass, IdCard, KeyRound, Lightbulb, LogOut, Pencil, Star } from "lucide-react";
 import { useRef, useState } from "react";
 import { esquecerCelula } from "../lib/acesso.ts";
 import { aulasAssistidas, favoritas, gerarConvite, reduzirFoto, salvarPerfil, semanasServindo, serEstaPessoa } from "../lib/acoes.ts";
 import { CARGOS_COM_SENHA, definirSenhaDaPessoa, nomeDeEntrada, registroDe } from "../lib/gestao.ts";
 import { dataLonga, funcaoPreenchida, hojeISO, nomeCargo, nomesDe } from "../lib/modelo.ts";
-import { Avatar, Botao, Campo, Cartao, Folha, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Avatar, Botao, Campo, Cartao, Folha, FotoCelula, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
+import { cadastroFeitoAqui } from "./Cadastro.tsx";
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -67,12 +68,25 @@ export function Perfil({ sair }: { sair: () => void }) {
               opcoes={[{ valor: "", nome: "Escolha…" }, ...pessoas.map(([id, p]) => ({ valor: id, nome: p.nome }))]}
             />
           </Cartao>
+        ) : m.meuCadastro() ? (
+          <Cartao className="cartao-espera">
+            <div className="linha-icone">
+              <Hourglass size={22} aria-hidden />
+              <div>
+                <strong>Cadastro enviado</strong>
+                <div className="dica">Assim que um líder abrir o site, seu nome entra na lista e o seu perfil aparece aqui.</div>
+              </div>
+            </div>
+          </Cartao>
         ) : (
           <Cartao>
             <p className="dica">
-              Você está só olhando esta célula. Para ter o seu perfil, volte para a página inicial e entre com o nome da célula, o seu nome e a
-              senha da sala.
+              Você está só olhando esta célula. Faça seu cadastro para entrar, ou volte para a página inicial e entre com o nome da célula, o seu
+              nome e a senha da sala.
             </p>
+            <Botao tipo="primario" icone={IdCard} onClick={() => ir("/cadastro")}>
+              Fazer meu cadastro
+            </Botao>
           </Cartao>
         )}
         {rodape}
@@ -125,7 +139,8 @@ export function Perfil({ sair }: { sair: () => void }) {
             <Tag cor="azul">{nomeCargo(p.cargo)}</Tag>
             {quem.lider && p.cargo !== "lider" && p.cargo !== "lt" && <Tag cor="roxa">Acesso de líder</Tag>}
           </div>
-          <p className="dica">
+          <p className="dica perfil-celula">
+            <FotoCelula foto={v.foto} nome={v.nome} tamanho={20} />
             {v.nome}
             {desde ? ` · desde ${MESES[desde.getMonth()]}/${desde.getFullYear()}` : ""}
             {p.aniv ? ` · 🎂 ${anivParaTela(p.aniv)}` : ""}
@@ -278,6 +293,23 @@ export function Perfil({ sair }: { sair: () => void }) {
               </Cartao>
             ))}
           </div>
+        </Secao>
+      )}
+
+      {!quem.lider && p.cargo !== "lider" && p.cargo !== "lt" && (
+        <Secao titulo="Meu cadastro">
+          <Cartao onClick={() => ir("/cadastro")}>
+            <div className="linha-item">
+              <div className="linha-icone">
+                <IdCard size={20} aria-hidden />
+                <div>
+                  <strong>{cadastroFeitoAqui(m.celula.id, eu) ? "Dados enviados" : "Mandar meus dados"}</strong>
+                  <div className="dica">Celular, e-mail e nascimento, só para os líderes (célula.in).</div>
+                </div>
+              </div>
+              {cadastroFeitoAqui(m.celula.id, eu) ? <Tag cor="verde">Enviado</Tag> : <Tag cor="amarela">Falta</Tag>}
+            </div>
+          </Cartao>
         </Secao>
       )}
 

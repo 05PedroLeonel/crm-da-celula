@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4332 --strictPort",
     "typecheck": "tsc -b",
-    "test": "node --test tests/nucleo.test.ts",
+    "test": "node --test tests/nucleo.test.ts tests/cadastro.test.ts",
+    "test:cadastro": "node tests/cadastro.integracao.ts",
     "test:rede": "node tests/rede.integracao.ts",
     "test:acesso": "node tests/acesso.integracao.ts",
     "celula": "node scripts/criar-celula.ts"
@@ -18,6 +19,7 @@
     "@fontsource-variable/outfit": "5.3.0",
     "lucide-react": "1.17.0",
     "mqtt": "5.15.1",
+    "qrcode-generator": "2.0.4",
     "react": "19.2.6",
     "react-dom": "19.2.6"
   },

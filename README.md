@@ -29,6 +29,25 @@ Site: https://05pedroleonel.github.io/crm-da-celula/
   acessos fica no documento só dos líderes, e os aparelhos de líder reenviam aos relays quando conectam.
 - O **link pessoal** e o **Sou líder** (senha antiga) continuam funcionando.
 
+## Cadastro pelo QR Code
+
+- Cada célula tem um **QR Code** (Início → Cadastro pelo QR Code, ou Mais → QR Code e cadastros). Dá para mostrar em
+  tela cheia ou baixar uma imagem para imprimir.
+- Quem escaneia escolhe **"É minha primeira vez"** (entra como visitante) ou **"Já sou da célula"** (toca no próprio
+  nome da lista, ou "meu nome não está aqui") e preenche **nome completo, celular, e-mail, data de nascimento** (a idade
+  aparece sozinha), como chamam e quem convidou, com foto opcional. Já entra na hora e vê tudo.
+- O aparelho da pessoa cria a chave dela e manda o cadastro **cifrado só para os líderes** (ECDH com a chave dos
+  líderes). O primeiro aparelho de líder com o site aberto aceita sozinho: a pessoa entra na lista e os dados vão para
+  **Cadastros** (documento só dos líderes), com cada dado para copiar e o **"Já coloquei no célula.in"**.
+- Quem já entrou manda os dados de novo em **Perfil → Meu cadastro**. Pelo QR Code só dá para "ser" alguém da lista que
+  é membro ou visitante; líder, LT, núcleo e braço direito entram pela senha própria.
+- Sem celular na hora: **Cadastrar à mão** na tela de Cadastros.
+
+## Foto da célula
+
+Os líderes põem a foto tocando nela (Início, Mais ou Configurações → A célula). Ela aparece no topo do site, na página
+inicial, no QR Code, na imagem para imprimir e no cadastro de quem chega.
+
 ## Perfil
 
 O avatar no topo abre o perfil: foto, versículo favorito, funções, semanas servindo, cursos com progresso, palavras
@@ -75,8 +94,9 @@ npm test             # testes do núcleo (Node 22.18+)
 npm run build
 ```
 
-- Teste de ponta a ponta pelos relays: `node tests/rede.integracao.ts` e `node tests/acesso.integracao.ts` (com brokers
-  locais: `RELAYS=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt node tests/acesso.integracao.ts`).
+- Teste de ponta a ponta pelos relays: `node tests/rede.integracao.ts`, `node tests/acesso.integracao.ts` e
+  `node tests/cadastro.integracao.ts` (com brokers locais:
+  `RELAYS=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt node tests/cadastro.integracao.ts`).
 - Em localhost dá para usar relays locais: `?relay=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt`.
 - Criar uma célula: `node scripts/criar-celula.ts "Nome" pessoas.json`, com as senhas de líder na entrada padrão (uma
   por linha). Grava a gênese em `public/celulas/<id>.json` e mostra o link. O link é a chave da célula: não vai

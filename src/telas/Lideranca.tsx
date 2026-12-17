@@ -2,7 +2,7 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { salvarAvaliacao } from "../lib/acoes.ts";
 import { nomeCargo, type Avaliacao } from "../lib/modelo.ts";
-import { Botao, Campo, Cartao, Folha, Iniciais, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, Campo, Cartao, Folha, FotoPessoa, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 const POTENCIAL = [
@@ -34,7 +34,7 @@ export function Lideranca() {
             return (
               <Cartao key={id} onClick={() => setAberta(id)}>
                 <div className="linha-icone">
-                  <Iniciais nome={p.nome} />
+                  <FotoPessoa id={id} nome={p.nome} />
                   <div className="cresce">
                     <div className="linha-item">
                       <strong>{p.nome}</strong>

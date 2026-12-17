@@ -355,7 +355,7 @@ export function aulasAssistidas(m: Motor): Set<string> {
 
 // ------------------------------------------------------------------ configuração (só líderes)
 
-export function salvarConfig(m: Motor, dados: { nome?: string; padrao?: Padrao }): void {
+export function salvarConfig(m: Motor, dados: { nome?: string; padrao?: Padrao; foto?: string | null }): void {
   soLider(m);
   m.escrever(m.t.cfg, dados);
 }
@@ -489,7 +489,7 @@ export function semanasServindo(v: Visao, id: string): number {
 }
 
 /** Reduz uma foto para um quadrado pequeno (JPEG ~ 10 KB), para caber no documento da pessoa. */
-export function reduzirFoto(arquivo: File, lado = 160): Promise<string> {
+export function reduzirFoto(arquivo: File, lado = 160, limite = 40_000): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(arquivo);
     const img = new Image();
@@ -503,7 +503,7 @@ export function reduzirFoto(arquivo: File, lado = 160): Promise<string> {
       URL.revokeObjectURL(url);
       let q = 0.82;
       let d = c.toDataURL("image/jpeg", q);
-      while (d.length > 40_000 && q > 0.4) {
+      while (d.length > limite && q > 0.35) {
         q -= 0.1;
         d = c.toDataURL("image/jpeg", q);
       }

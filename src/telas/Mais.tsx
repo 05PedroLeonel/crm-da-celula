@@ -1,8 +1,9 @@
-import { ChevronLeft, ChevronRight, Crown, HeartHandshake, KeyRound, Link, ListChecks, LogOut, Settings, UserRound, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Crown, HeartHandshake, IdCard, KeyRound, Link, ListChecks, LogOut, QrCode, Settings, UserRound, Users } from "lucide-react";
 import { esquecerCelula } from "../lib/acesso.ts";
 import { nomeCargo } from "../lib/modelo.ts";
 import { Avatar, Botao, Cartao, Secao, Tela } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
+import { FotoDaCelula } from "./FotoDaCelula.tsx";
 
 export function Mais({ sair }: { sair: () => void }) {
   const { m, v, quem, ir } = useCelula();
@@ -12,6 +13,8 @@ export function Mais({ sair }: { sair: () => void }) {
     { rota: "/pessoas", nome: "Pessoas", icone: Users, mostrar: true },
     { rota: "/funcoes", nome: "Funções", icone: ListChecks, mostrar: true },
     { rota: "/discipulado", nome: "Discipulado", icone: HeartHandshake, mostrar: true },
+    { rota: "/cadastros", nome: "QR Code e cadastros", icone: QrCode, mostrar: quem.lider },
+    { rota: "/cadastro", nome: "Meu cadastro", icone: IdCard, mostrar: !quem.lider },
     { rota: "/convites", nome: "Links pessoais", icone: Link, mostrar: quem.lider },
     { rota: "/lideranca", nome: "Liderança", icone: Crown, mostrar: quem.lider },
     { rota: "/config", nome: "Configurações e senhas", icone: Settings, mostrar: quem.lider },
@@ -19,6 +22,17 @@ export function Mais({ sair }: { sair: () => void }) {
   ].filter((i) => i.mostrar);
   return (
     <Tela titulo="Mais">
+      <Cartao className="mais-celula">
+        <div className="linha-icone">
+          <FotoDaCelula tamanho={52} />
+          <div>
+            <strong>{v.nome}</strong>
+            <div className="dica">
+              {[...v.pessoas.values()].filter((p) => p.ativo).length} pessoas{quem.lider ? (v.foto ? " · toque na foto para trocar" : " · toque para pôr uma foto") : ""}
+            </div>
+          </div>
+        </div>
+      </Cartao>
       {quem.pessoa && quem.eu && (
         <Cartao onClick={() => ir("/perfil")}>
           <div className="linha-icone">

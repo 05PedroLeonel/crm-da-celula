@@ -2,7 +2,7 @@ import { Check } from "lucide-react";
 import { useEffect, useState } from "react";
 import { salvarPresenca } from "../lib/acoes.ts";
 import { dataLonga, somarDias, type Presenca as TipoPresenca } from "../lib/modelo.ts";
-import { Botao, Campo, Cartao, Iniciais, Secao, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, Campo, Cartao, FotoPessoa, Secao, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 /** Presença e faltas: só líderes (cifrado com a chave dos líderes). */
@@ -33,6 +33,9 @@ export function Presenca({ sid }: { sid?: string }) {
     );
 
   const pessoas = [...v.pessoas.entries()].filter(([, x]) => x.ativo && x.cargo !== "visitante").sort((a, b) => a[1].nome.localeCompare(b[1].nome));
+  // Visitantes cadastrados (pelo QR Code ou à mão): os mais novos primeiro.
+  const visitantes = [...v.pessoas.entries()].filter(([, x]) => x.ativo && x.cargo === "visitante").sort((a, b) => b[1].criadoEm - a[1].criadoEm);
+  const membrosQueVieram = p.presentes.filter((id) => pessoas.some(([x]) => x === id)).length;
   const alternar = (id: string) => {
     setMexeu(true);
     setP({ ...p, presentes: p.presentes.includes(id) ? p.presentes.filter((x) => x !== id) : [...p.presentes, id] });
@@ -47,7 +50,10 @@ export function Presenca({ sid }: { sid?: string }) {
 
   return (
     <Tela titulo="Presença" subtitulo={dataLonga(semana.data)} voltar={() => ir(`/semana/${sid}`)}>
-      <p className="dica">Só os líderes veem esta tela. {p.presentes.length} de {pessoas.length} vieram.</p>
+      <p className="dica">
+        Só os líderes veem esta tela. {membrosQueVieram} de {pessoas.length} vieram
+        {visitantes.length ? ` · ${p.presentes.length - membrosQueVieram} visitante(s)` : ""}.
+      </p>
       <Secao titulo="Quem veio">
         {pessoas.length ? (
           <div className="lista-presenca">
@@ -55,7 +61,7 @@ export function Presenca({ sid }: { sid?: string }) {
               const veio = p.presentes.includes(id);
               return (
                 <button key={id} type="button" className={`presenca${veio ? " presenca-sim" : ""}`} aria-pressed={veio} onClick={() => alternar(id)}>
-                  <Iniciais nome={x.nome} />
+                  <FotoPessoa id={id} nome={x.nome} />
                   <span className="presenca-nome">{x.nome}</span>
                   {!veio && faltouSeguido(id) && <span className="tag tag-amarela">faltou as 2 últimas</span>}
                   <span className="presenca-marca">{veio && <Check size={18} aria-hidden />}</span>
@@ -67,8 +73,24 @@ export function Presenca({ sid }: { sid?: string }) {
           <Vazio>Cadastre as pessoas primeiro.</Vazio>
         )}
       </Secao>
+      {visitantes.length > 0 && (
+        <Secao titulo="Visitantes cadastrados">
+          <div className="lista-presenca">
+            {visitantes.map(([id, x]) => {
+              const veio = p.presentes.includes(id);
+              return (
+                <button key={id} type="button" className={`presenca${veio ? " presenca-sim" : ""}`} aria-pressed={veio} onClick={() => alternar(id)}>
+                  <FotoPessoa id={id} nome={x.nome} />
+                  <span className="presenca-nome">{x.nome}</span>
+                  <span className="presenca-marca">{veio && <Check size={18} aria-hidden />}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Secao>
+      )}
       <Cartao>
-        <Campo rotulo="Visitantes" valor={p.visitantes} mudar={(x) => (setMexeu(true), setP({ ...p, visitantes: x }))} placeholder="Nomes de quem visitou" multilinha linhas={2} />
+        <Campo rotulo={visitantes.length ? "Outros visitantes" : "Visitantes"} valor={p.visitantes} mudar={(x) => (setMexeu(true), setP({ ...p, visitantes: x }))} placeholder="Nomes de quem visitou" multilinha linhas={2} />
         <Campo rotulo="Observações" valor={p.obs} mudar={(x) => (setMexeu(true), setP({ ...p, obs: x }))} multilinha linhas={2} />
       </Cartao>
       <div className="rodape-fixo">

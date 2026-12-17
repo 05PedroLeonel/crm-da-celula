@@ -3,7 +3,7 @@ import { useState } from "react";
 import { chaveDoConvite, gerarConvite, linkConvite } from "../lib/acoes.ts";
 import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
 import { nomeCargo } from "../lib/modelo.ts";
-import { Botao, BotaoCopiar, BotaoWhats, Cartao, Iniciais, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, BotaoCopiar, BotaoWhats, Cartao, FotoPessoa, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 /** Links pessoais: é por eles que cada pessoa entra com o próprio nome (sem senha e sem cadastro). */
@@ -55,7 +55,7 @@ export function Convites() {
             return (
               <Cartao key={id}>
                 <div className="linha-icone">
-                  <Iniciais nome={p.nome} />
+                  <FotoPessoa id={id} nome={p.nome} />
                   <div className="cresce">
                     <strong>{p.nome}</strong>
                     <div className="dica">

@@ -31,7 +31,7 @@ import {
 import { abrirToken, tokenDoEndereco } from "../lib/celula.ts";
 import { criarGestao } from "../lib/gestao.ts";
 import { Motor } from "../lib/motor.ts";
-import { Botao, Campo } from "../ui/comum.tsx";
+import { Botao, Campo, FotoCelula } from "../ui/comum.tsx";
 
 type Tela = "menu" | "entrar" | "criar" | "link";
 
@@ -69,9 +69,13 @@ export function Entrada({ relays, aoAbrir, erro }: { relays: string[]; aoAbrir: 
                           location.reload();
                         }}
                       >
-                        <span className="opcao-icone">
-                          <Users size={20} aria-hidden />
-                        </span>
+                        {s.foto ? (
+                          <FotoCelula foto={s.foto} nome={s.nome} tamanho={44} />
+                        ) : (
+                          <span className="opcao-icone">
+                            <Users size={20} aria-hidden />
+                          </span>
+                        )}
                         <span className="opcao-textos">
                           <strong>{s.nome}</strong>
                           <small>{s.quem ? `Como ${s.quem}` : "Toque para abrir"}</small>

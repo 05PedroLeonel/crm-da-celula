@@ -246,6 +246,8 @@ export interface CelulaSalva {
   nome: string;
   /** quem entrou neste aparelho (nome) */
   quem: string;
+  /** foto da célula (miniatura) */
+  foto?: string;
   t: number;
 }
 

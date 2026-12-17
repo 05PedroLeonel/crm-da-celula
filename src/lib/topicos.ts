@@ -9,6 +9,7 @@ export type Tipo =
   | "sem" // uma semana: cabeçalho, momentos da noite e funções
   | "lid" // só líderes: liderança (pontos fortes e fracos) e convites
   | "lp" // só líderes: presença de uma semana
+  | "cad" // cadastro de uma pessoa nova pelo QR Code (cifrado para os líderes)
   | "m"; // documento de uma pessoa (assinado pela chave dela)
 
 export interface Classificado {
@@ -29,6 +30,7 @@ export function topicos(base: string) {
     lid: `${base}/lid`,
     sem: (id: string) => `${base}/sem/${id}`,
     lp: (id: string) => `${base}/lp/${id}`,
+    cad: (id: string) => `${base}/cad/${id}`,
     m: (id: string) => `${base}/m/${id}`,
   };
 }
@@ -47,6 +49,7 @@ export function classificar(base: string, topico: string): Classificado | null {
       return p.length === 1 ? { tipo: p[0] } : null;
     case "sem":
     case "lp":
+    case "cad":
     case "m":
       return p.length === 2 ? { tipo: p[0], id: p[1] } : null;
   }

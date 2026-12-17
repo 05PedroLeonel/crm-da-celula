@@ -6,6 +6,7 @@ import { linkCompartilhar, linkWhats } from "../lib/mensagem.ts";
 import { DIAS, hojeISO, horaValida, nomeCargo, primeiroNome, type Padrao } from "../lib/modelo.ts";
 import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
+import { FotoDaCelula } from "./FotoDaCelula.tsx";
 
 export function Configuracoes() {
   const { v, quem, ir } = useCelula();
@@ -65,6 +66,18 @@ function NomeEPadrao() {
   return (
     <Secao titulo="A célula" dica="O padrão é usado quando alguém abre uma semana nova. Mudar aqui não muda as semanas já abertas.">
       <Cartao>
+        <div className="foto-celula-config">
+          <FotoDaCelula tamanho={84} />
+          <div>
+            <strong>Foto da célula</strong>
+            <span className="dica">Aparece no topo do site, na página inicial, no QR Code e no cadastro de quem chega.</span>
+            {v.foto && (
+              <button type="button" className="link-botao" onClick={() => void acao(() => salvarConfig(m, { foto: null }), "Foto tirada")}>
+                Tirar a foto
+              </button>
+            )}
+          </div>
+        </div>
         <Campo rotulo="Nome da célula" valor={nome} mudar={setNome} />
         <Seletor rotulo="Dia da célula" valor={String(p.dia)} mudar={(x) => setP({ ...p, dia: Number(x) })} opcoes={DIAS.map((d, i) => ({ valor: String(i), nome: d }))} />
         <div className="duas-colunas">

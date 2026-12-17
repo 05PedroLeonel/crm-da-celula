@@ -5,12 +5,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as A from "./lib/armazenamento.ts";
 import { celulasSalvas, lembrarCelula } from "./lib/acesso.ts";
 import { consolidarAntigas, enderecoBase, limparAntigos } from "./lib/acoes.ts";
+import { aceitarCadastros, avisoDeCadastros } from "./lib/cadastro.ts";
 import { abrirToken, chavePessoalDoEndereco, tokenDoEndereco } from "./lib/celula.ts";
 import { manterAcessos } from "./lib/gestao.ts";
 import { Motor } from "./lib/motor.ts";
 import { RELAYS_PADRAO } from "./lib/relay.ts";
 import { Agenda } from "./telas/Agenda.tsx";
 import { Biblioteca } from "./telas/Biblioteca.tsx";
+import { Cadastro, Cadastros, QrCode } from "./telas/Cadastro.tsx";
 import { Configuracoes } from "./telas/Configuracoes.tsx";
 import { Convites } from "./telas/Convites.tsx";
 import { Discipulado } from "./telas/Discipulado.tsx";
@@ -24,7 +26,7 @@ import { PessoaDetalhe, Pessoas } from "./telas/Pessoas.tsx";
 import { Presenca } from "./telas/Presenca.tsx";
 import { Semana } from "./telas/Semana.tsx";
 import { SouLider } from "./telas/SouLider.tsx";
-import { Avatar } from "./ui/comum.tsx";
+import { Avatar, FotoCelula } from "./ui/comum.tsx";
 import { ProvedorCelula, useCelula } from "./ui/contexto.tsx";
 
 /** Em localhost dá para usar relays locais: ?relay=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt */
@@ -42,6 +44,7 @@ function lerRota(): string {
 
 /** "&ir=sem-2026-12-18" -> "/semana/2026-12-18" */
 function rotaDoConvite(hash: string): string {
+  if (/[#&]cad=1/.test(hash)) return "/cadastro";
   const m = /[#&]ir=([A-Za-z0-9_-]+)/.exec(hash);
   if (!m) return "/inicio";
   if (m[1].startsWith("sem-")) return `/semana/${m[1].slice(4)}`;
@@ -151,20 +154,37 @@ const ABAS = [
 ];
 
 function Casca({ rota, sair }: { rota: string; sair: () => void }) {
-  const { m, v, quem, ir } = useCelula();
+  const { m, v, quem, ir, avisar } = useCelula();
   const partes = rota.split("/").filter(Boolean);
   const [aba, param] = [partes[0] ?? "inicio", partes[1]];
   const abaAtiva =
     { inicio: "/inicio", semana: "/semana", presenca: "/semana", agenda: "/agenda", palavras: "/palavras" }[aba] ?? "/mais";
   const online = m.conexao.conectados > 0;
   const convite = m.conviteValido();
+  const esperando = !!m.meuCadastro();
 
   // Mantém o nome certo na lista de células salvas deste aparelho.
   const configurada = m.temConfiguracao();
   const nomeQuem = quem.pessoa?.nome ?? (quem.lider ? "Líder" : "");
   useEffect(() => {
-    if (configurada) lembrarCelula({ id: m.celula.id, token: m.celula.token, nome: v.nome, quem: nomeQuem });
-  }, [m, configurada, v.nome, nomeQuem]);
+    if (configurada) lembrarCelula({ id: m.celula.id, token: m.celula.token, nome: v.nome, quem: nomeQuem, foto: v.foto });
+  }, [m, configurada, v.nome, nomeQuem, v.foto]);
+
+  // Aparelho de líder: aceita na hora quem se cadastrou pelo QR Code.
+  const chegando = m.lider ? m.cadastrosRecebidos().length : 0;
+  const versao = m.versao;
+  useEffect(() => {
+    if (!chegando || !m.lider) return;
+    const t = setTimeout(() => {
+      void aceitarCadastros(m)
+        .then((aceitos) => {
+          const texto = avisoDeCadastros(aceitos);
+          if (texto) avisar(texto);
+        })
+        .catch(() => undefined);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [m, chegando, versao, avisar]);
 
   // Aparelho de líder: refaz a senha da sala e as senhas por pessoa quando pessoas, cargos ou chaves mudam.
   const docOrg = m.doc(m.t.org);
@@ -218,6 +238,15 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
     case "perfil":
       tela = <Perfil sair={sair} />;
       break;
+    case "cadastro":
+      tela = <Cadastro />;
+      break;
+    case "cadastros":
+      tela = <Cadastros />;
+      break;
+    case "qrcode":
+      tela = <QrCode />;
+      break;
     default:
       tela = <Inicio />;
   }
@@ -229,7 +258,8 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
           <ChevronLeft size={24} strokeWidth={2.4} aria-hidden />
         </button>
         <button type="button" className="topo-marca" onClick={() => ir("/inicio")}>
-          {v.nome}
+          <FotoCelula foto={v.foto} nome={v.nome} tamanho={30} className="topo-foto" />
+          <span>{v.nome}</span>
         </button>
         <div className="topo-direita">
           <span className={`conexao${online ? " conexao-on" : ""}`} title={online ? "Conectado" : "Sem conexão: o que você fizer é enviado quando voltar"} />
@@ -243,9 +273,11 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
           </button>
         </div>
       </header>
-      {convite === false && !quem.lider && (
+      {convite === false && !quem.lider && (esperando ? (
+        aba !== "cadastro" && <div className="faixa">Cadastro enviado. Assim que um líder abrir o site, seu nome entra na lista.</div>
+      ) : (
         <div className="faixa faixa-erro">Seu acesso mudou. Entre de novo com o seu nome e a senha, ou peça um link novo para o líder.</div>
-      )}
+      ))}
       {!configurada && <div className="faixa">Buscando os dados da célula… Se demorar, confira a internet.</div>}
       {tela}
       <nav className="abas" aria-label="Seções">
