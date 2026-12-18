@@ -1,8 +1,8 @@
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { definirResponsaveis, novoId, salvarFuncao } from "../lib/acoes.ts";
-import { nomesDe, type Funcao, type TipoFuncao } from "../lib/modelo.ts";
-import { Botao, Campo, Cartao, EscolherPessoas, Folha, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { type Funcao, type TipoFuncao } from "../lib/modelo.ts";
+import { Botao, Campo, Cartao, EscolherPessoas, Folha, Responsaveis, Seletor, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 const TIPOS: Array<{ valor: TipoFuncao; nome: string }> = [
@@ -40,17 +40,21 @@ export function Funcoes() {
       }
     >
       <p className="dica">
-        Os responsáveis recebem a cobrança da semana e editam a parte da função. {quem.organiza ? "Toque numa função para trocar os responsáveis." : ""}
+        O responsável de cada função é quem preenche a parte dela na semana (só a dele). Quem troca os responsáveis é do Núcleo
+        para cima. {quem.defineResponsaveis ? "Toque numa função para trocar os responsáveis." : ""}
       </p>
       {v.funcoes.length ? (
         <div className="lista">
           {v.funcoes.map((f, i) => (
-            <Cartao key={f.id} onClick={quem.organiza ? () => setResp({ id: f.id, ids: f.resp }) : undefined}>
+            <Cartao key={f.id} onClick={quem.defineResponsaveis ? () => setResp({ id: f.id, ids: f.resp }) : undefined}>
               <div className="linha-item">
                 <div>
                   <strong>{f.nome}</strong> {f.tipo !== "comum" && rotuloTipo(f.tipo) !== f.nome && <Tag cor="roxa">{rotuloTipo(f.tipo)}</Tag>}
-                  <div className="dica">{f.resp.length ? nomesDe(v, f.resp) : "Sem responsável"}</div>
+                  <div className="dica pequena">
+                    <Responsaveis ids={f.resp} eu={quem.eu} />
+                  </div>
                 </div>
+                {!quem.defineResponsaveis && <Trancado texto="Só do Núcleo para cima troca os responsáveis" />}
                 {quem.lider && (
                   <div className="botoes-mini" onClick={(e) => e.stopPropagation()}>
                     <Botao pequeno tipo="fantasma" icone={ArrowUp} titulo="Subir" desativado={i === 0} onClick={() => mover(i, -1)} />

@@ -6,6 +6,7 @@ import { linkPessoal, type ChavePessoal } from "./celula.ts";
 import * as C from "./crypto.ts";
 import { valor } from "./doc.ts";
 import {
+  ORGANIZAM,
   hojeISO,
   momentosDoPadrao,
   montarVisao,
@@ -96,6 +97,8 @@ export interface Quem {
   pessoa: Pessoa | null;
   organiza: boolean;
   midia: boolean;
+  /** troca os responsáveis das funções (do Núcleo para cima) */
+  defineResponsaveis: boolean;
   /** funções em que é responsável */
   funcoes: string[];
   /** vê dados de contato e cadastro completo */
@@ -114,6 +117,7 @@ export function quemSou(m: Motor, v: Visao): Quem {
     pessoa,
     organiza: lider || (!!eu && perm.organiza(eu)),
     midia: lider || (!!eu && perm.midia(eu)),
+    defineResponsaveis: lider || (!!eu && perm.ativo(eu) && ORGANIZAM.has(perm.cargo(eu))),
     funcoes: eu ? v.funcoes.filter((f) => f.resp.includes(eu)).map((f) => f.id) : [],
     veCadastro: lider || cargo === "nucleo" || cargo === "braco" || cargo === "lt" || cargo === "lider",
   };
@@ -206,6 +210,7 @@ export function salvarFuncao(m: Motor, id: string, dados: Partial<Funcao> | null
 
 /** Troca os responsáveis fixos de uma função (líder, núcleo ou Líder de Funções). */
 export function definirResponsaveis(m: Motor, fid: string, resp: string[]): void {
+  if (!quemSou(m, visaoDe(m)).defineResponsaveis) throw new Error("Só do Núcleo para cima troca os responsáveis.");
   if (m.lider) salvarFuncao(m, fid, { resp });
   else escreverEm(m, "org", { [`fx:${fid}`]: resp });
 }

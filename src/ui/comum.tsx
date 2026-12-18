@@ -1,7 +1,7 @@
 // Peças de tela usadas em todo o site.
-import { Check, ChevronLeft, Copy, MessageCircle, X } from "lucide-react";
+import { Check, ChevronLeft, Copy, Lock, MessageCircle, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
-import type { Visao } from "../lib/modelo.ts";
+import { primeiroNome, type Visao } from "../lib/modelo.ts";
 import { useCelula } from "./contexto.tsx";
 
 type Icone = ComponentType<{ size?: number; strokeWidth?: number; "aria-hidden"?: boolean }>;
@@ -361,6 +361,36 @@ export function FotoCelula({ foto, nome, tamanho = 40, className = "" }: { foto?
         <path d="M4 33c1.6-6 5.6-9 10-9s8.4 3 10 9z" fill="currentColor" opacity=".85" />
         <path d="M17 33c1.6-6 5.6-9 9-9s7.4 3 9 9z" fill="currentColor" opacity=".55" />
       </svg>
+    </span>
+  );
+}
+
+/** Cadeado: a pessoa vê, mas não tem acesso para alterar (para não parecer defeito). */
+export function Trancado({ texto = "Você não tem acesso para alterar" }: { texto?: string }) {
+  return (
+    <span className="trancado" title={texto} aria-label={texto} role="img">
+      <Lock size={15} aria-hidden />
+    </span>
+  );
+}
+
+/** Responsáveis de uma função, com foto pequena. Destaca quando é você. */
+export function Responsaveis({ ids, eu, rotulo = "Responsável" }: { ids: string[]; eu?: string | null; rotulo?: string }) {
+  const { v } = useCelula();
+  const lista = ids.filter((id) => v.pessoas.has(id));
+  if (!lista.length) return <span className="resp-mini resp-vazio">Sem responsável</span>;
+  return (
+    <span className="resp-mini">
+      <span className="resp-rotulo">{lista.length > 1 ? `${rotulo}s` : rotulo}:</span>
+      {lista.map((id) => {
+        const nome = v.pessoas.get(id)?.nome ?? "";
+        return (
+          <span key={id} className={`resp-pessoa${id === eu ? " resp-eu" : ""}`}>
+            <FotoPessoa id={id} nome={nome} />
+            {id === eu ? "Você" : primeiroNome(nome)}
+          </span>
+        );
+      })}
     </span>
   );
 }

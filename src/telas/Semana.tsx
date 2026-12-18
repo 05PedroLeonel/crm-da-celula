@@ -40,7 +40,7 @@ import {
   type Momento,
   type SemanaVista,
 } from "../lib/modelo.ts";
-import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Responsaveis, Secao, Seletor, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 export function Semana({ sid }: { sid?: string }) {
@@ -140,7 +140,7 @@ function Cabecalho({ s }: { s: SemanaVista }) {
           </span>
           {s.cab.obs && <span className="dica">{s.cab.obs}</span>}
         </div>
-        {quem.organiza && (
+        {quem.organiza ? (
           <Botao
             pequeno
             tipo="fantasma"
@@ -151,6 +151,8 @@ function Cabecalho({ s }: { s: SemanaVista }) {
               setEditando(true);
             }}
           />
+        ) : (
+          <Trancado texto="Só quem organiza a célula muda o horário e o local" />
         )}
       </div>
       {editando && (
@@ -249,7 +251,7 @@ function Momentos({ s }: { s: SemanaVista }) {
                       <strong>{mo.nome}</strong>
                       <div className="botoes-mini">
                         {meu && <Tag cor="azul">Sua</Tag>}
-                        {podeEditar(mo) && (
+                        {podeEditar(mo) ? (
                           <Botao
                             pequeno
                             tipo="fantasma"
@@ -260,6 +262,8 @@ function Momentos({ s }: { s: SemanaVista }) {
                               setNovo(false);
                             }}
                           />
+                        ) : (
+                          <Trancado texto={`Só o responsável por ${mo.nome} e quem organiza a célula alteram`} />
                         )}
                       </div>
                     </div>
@@ -270,8 +274,9 @@ function Momentos({ s }: { s: SemanaVista }) {
                       </div>
                     ))}
                     {mo.funcao && (
-                      <div className="dica pequena">
-                        Função: {v.funcoes.find((f) => f.id === mo.funcao)?.nome ?? "—"}
+                      <div className="dica pequena momento-resp">
+                        <span>Função: {v.funcoes.find((f) => f.id === mo.funcao)?.nome ?? "—"}</span>
+                        <Responsaveis ids={v.funcoes.find((f) => f.id === mo.funcao)?.resp ?? []} eu={quem.eu} />
                       </div>
                     )}
                   </div>
@@ -423,14 +428,20 @@ function FuncoesDaSemana({ s }: { s: SemanaVista }) {
               <div className="linha-item">
                 <div>
                   <strong>{f.nome}</strong>
-                  <div className={ok ? "" : "dica"}>
-                    {ok ? quemNaSemana(v, s, f.id) : f.resp.length ? `Responsável: ${quemNaSemana(v, s, f.id)}` : "Sem responsável"}
-                    {det ? ` · ${det}` : ""}
+                  {ok && (
+                    <div>
+                      {quemNaSemana(v, s, f.id)}
+                      {det ? ` · ${det}` : ""}
+                    </div>
+                  )}
+                  <div className="dica pequena">
+                    <Responsaveis ids={f.resp} eu={quem.eu} />
                   </div>
                 </div>
                 <div className="botoes-mini">
                   {minha && <Tag cor="azul">Sua</Tag>}
                   {ok ? <Tag cor="verde">Ok</Tag> : <Tag cor="amarela">Falta</Tag>}
+                  {!pode && <Trancado texto={`Só o responsável por ${f.nome} e quem organiza a célula alteram`} />}
                 </div>
               </div>
             </Cartao>

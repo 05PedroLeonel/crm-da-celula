@@ -2,7 +2,7 @@ import { CircleCheck, Circle, GraduationCap, Pencil, Play, Plus, Star, Trash2 } 
 import { useState } from "react";
 import { aulasAssistidas, favoritar, favoritas, marcarAssistida, novoId, salvarAula, salvarCurso, salvarPalavra } from "../lib/acoes.ts";
 import { dataLonga, dataValida, hojeISO, type Aula, type Curso, type Palavra } from "../lib/modelo.ts";
-import { Botao, Campo, Cartao, Folha, Secao, Seletor, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, Campo, Cartao, Folha, Secao, Seletor, Tela, Vazio, Trancado } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 /** Só links https (YouTube, Drive, Spotify...): nada de "javascript:". */
@@ -80,7 +80,11 @@ function Palavras() {
                         <Star size={20} aria-hidden />
                       </button>
                     )}
-                    {quem.midia && <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar" onClick={() => setEditando({ id: p.id, p })} />}
+                    {quem.midia ? (
+                      <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar" onClick={() => setEditando({ id: p.id, p })} />
+                    ) : (
+                      <Trancado texto="Só quem é da Mídia ou líder altera" />
+                    )}
                   </div>
                 </div>
                 {p.resumo && <p className="texto-quebra resumo">{p.resumo}</p>}
@@ -166,7 +170,11 @@ function Cursos() {
                         </div>
                       </div>
                     </div>
-                    {quem.midia && <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar curso" onClick={() => setCurso({ id: c.id, c })} />}
+                    {quem.midia ? (
+                      <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar curso" onClick={() => setCurso({ id: c.id, c })} />
+                    ) : (
+                      <Trancado texto="Só quem é da Mídia ou líder altera" />
+                    )}
                   </div>
                   {c.descricao && <p className="texto-quebra resumo">{c.descricao}</p>}
                   {aulas.length > 0 && (

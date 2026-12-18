@@ -3159,3 +3159,65 @@ a.menu-site:hover {
 .botao-sou-lider:active {
   background: var(--marinho-2);
 }
+
+/* Cadeado: a pessoa vê, mas não tem acesso para alterar */
+.trancado {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--fundo);
+  border: 1px solid var(--linha);
+  color: var(--tinta-3);
+}
+
+/* Responsáveis da função, com foto pequena */
+.resp-mini {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 4px;
+  font-size: 13px;
+}
+.resp-rotulo {
+  color: var(--tinta-3);
+}
+.resp-vazio {
+  color: var(--tinta-3);
+  font-style: italic;
+}
+.resp-pessoa {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 2px;
+  border-radius: 999px;
+  background: var(--fundo);
+  border: 1px solid var(--linha);
+  color: var(--tinta-2);
+  font-weight: 600;
+}
+.resp-pessoa .avatar,
+.resp-pessoa .iniciais {
+  width: 20px;
+  height: 20px;
+  font-size: 9px;
+}
+.resp-eu {
+  background: var(--marinho-claro);
+  border-color: var(--marinho-2);
+  color: var(--marinho);
+}
+.momento-resp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+}
+.momento-resp .resp-mini {
+  margin-top: 0;
+}

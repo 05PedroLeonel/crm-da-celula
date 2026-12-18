@@ -363,7 +363,7 @@ export interface Permissoes {
   midia(id: string): boolean;
 }
 
-const ORGANIZAM: ReadonlySet<Cargo> = new Set(["lider", "lt", "nucleo"]);
+export const ORGANIZAM: ReadonlySet<Cargo> = new Set(["lider", "lt", "nucleo"]);
 
 export function montarVisao(f: Fontes): Visao {
   // 1) pessoas e funções como os líderes deixaram
@@ -397,11 +397,9 @@ export function montarVisao(f: Fontes): Visao {
   }
   const cargo = (id: string): Cargo => pessoas.get(id)?.cargo ?? "visitante";
   const ativo = (id: string) => pessoas.has(id) && pessoas.get(id)?.ativo !== false;
-  const temFuncaoTipo = (fs: Map<string, Funcao>, tipo: TipoFuncao, id: string) =>
-    [...fs.values()].some((fn) => fn.tipo === tipo && fn.resp.includes(id));
-  // Quem organiza: líder, LT, núcleo e quem é Líder de Funções (pelos responsáveis que os líderes definiram).
-  const organizaBase = (id: string) =>
-    ativo(id) && (ORGANIZAM.has(cargo(id)) || temFuncaoTipo(funcoesLider, "lider-funcoes", id));
+  // Quem troca os responsáveis das funções: só do Núcleo para cima (líder, LT, núcleo).
+  // Líder de Funções organiza a semana, mas não muda quem é responsável.
+  const defineResponsaveis = (id: string) => ativo(id) && ORGANIZAM.has(cargo(id));
 
   // 2) entradas das pessoas, por alvo
   const porAlvo = new Map<string, Array<{ chave: string; e: Entrada; pessoa: string }>>();
@@ -432,7 +430,7 @@ export function montarVisao(f: Fontes): Visao {
   }
 
   // 3) funções com os responsáveis trocados por quem organiza
-  const org = juntar("org", f.org, (pessoa, chave) => chave.startsWith("fx:") && organizaBase(pessoa));
+  const org = juntar("org", f.org, (pessoa, chave) => chave.startsWith("fx:") && defineResponsaveis(pessoa));
   const funcoes: Array<Funcao & { id: string }> = [];
   for (const [id, fn] of funcoesLider) {
     const fx = org.get(`fx:${id}`);

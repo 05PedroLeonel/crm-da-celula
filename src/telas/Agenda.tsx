@@ -2,7 +2,7 @@ import { CalendarDays, Clock, Lightbulb, MapPin, Pencil, Plus, ThumbsUp, Trash2 
 import { useState } from "react";
 import { apagarIdeia, confirmar, novaIdeia, novoId, salvarEvento, votar } from "../lib/acoes.ts";
 import { dataLonga, dataValida, hojeISO, horaCurta, nomesDe, type Evento } from "../lib/modelo.ts";
-import { Botao, Campo, Cartao, Folha, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, Campo, Cartao, Folha, Secao, Seletor, Tag, Tela, Vazio, Trancado } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 const EVENTO_VAZIO: Evento = { titulo: "", data: "", hora: "", local: "", descricao: "", tipo: "extra" };
@@ -34,7 +34,11 @@ export function Agenda() {
               </>
             )}
           </div>
-          {quem.organiza && <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar" onClick={() => setEditando({ id: e.id, e })} />}
+          {quem.organiza ? (
+            <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar" onClick={() => setEditando({ id: e.id, e })} />
+          ) : (
+            <Trancado texto="Só quem organiza a célula altera a agenda" />
+          )}
         </div>
         <div className="cab-info">
           <span>
