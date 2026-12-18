@@ -5,7 +5,7 @@ import { cadastroDe, cadastrosGuardados } from "../lib/cadastro.ts";
 import { CARGOS_COM_SENHA, nomeDeEntrada, registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
 import { CARGOS, dataCurta, nomeCargo, type Cargo, type Pessoa } from "../lib/modelo.ts";
-import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoPessoa, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoPessoa, Secao, Seletor, SemAcesso, semAcesso, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { CadastroNaFicha } from "./Cadastro.tsx";
 
@@ -47,6 +47,12 @@ export function Pessoas() {
   const ativosLista = [...v.pessoas.values()].filter((p) => p.ativo && p.cargo !== "visitante");
   const totalAtivos = ativosLista.length;
   const comLink = ativosLista.filter((p) => !!p.chave).length;
+  if (!quem.pode("pessoas", "ler"))
+    return (
+      <Tela titulo="Pessoas" voltar={() => ir("/mais")}>
+        <SemAcesso tabela="pessoas" />
+      </Tela>
+    );
   return (
     <Tela
       titulo="Pessoas"
@@ -101,7 +107,7 @@ export function Pessoas() {
         <div className="lista">
           {lista.map(([id, p]) => {
             const fs = funcoesDe(id);
-            const podeAbrir = quem.veCadastro || quem.eu === id;
+            const podeAbrir = quem.pode("contatos", "ler") || quem.eu === id;
             return (
               <Cartao key={id} onClick={podeAbrir ? () => ir(`/pessoa/${id}`) : undefined}>
                 <div className="linha-icone">
@@ -122,6 +128,7 @@ export function Pessoas() {
                       </div>
                     )}
                   </div>
+                  {!podeAbrir && <Trancado texto={semAcesso("contatos", "ler")} />}
                 </div>
               </Cartao>
             );
@@ -188,7 +195,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
   const acao = useAcao();
   const [editando, setEditando] = useState(false);
   const p = v.pessoas.get(id);
-  if (!p || !(quem.veCadastro || quem.eu === id))
+  if (!p || !(quem.pode("contatos", "ler") || quem.eu === id))
     return (
       <Tela titulo="Pessoa" voltar={() => ir("/pessoas")}>
         <Vazio>Pessoa não encontrada.</Vazio>

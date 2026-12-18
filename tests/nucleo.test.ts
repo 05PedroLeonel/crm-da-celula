@@ -20,7 +20,6 @@ import {
   momentosDoPadrao,
   montarVisao,
   PADRAO_INICIAL,
-  permissoesDe,
   proximoDia,
   quemNaSemana,
   somarDias,
@@ -92,11 +91,17 @@ test("gênese: funções e pessoas iniciais", async () => {
   );
   assert.deepEqual(v.funcoes.find((f) => f.id === "midia")?.resp.sort(), [id("Maddu"), id("Julia")].sort());
   assert.equal(v.pessoas.get(id("Pedro"))?.cargo, "lider");
-  const perm = permissoesDe(v);
-  assert.ok(perm.organiza(id("Vitória")), "Líder de Funções organiza");
-  assert.ok(perm.organiza(id("Bia")), "núcleo organiza");
-  assert.ok(!perm.organiza(id("Karine")));
-  assert.ok(perm.midia(id("Julia")));
+  const ac = (nome: string) => v.acesso(id(nome));
+  assert.ok(ac("Vitória").pode("semana", "editar"), "Líder de Funções organiza a semana");
+  assert.ok(ac("Bia").pode("semana", "editar"), "núcleo organiza a semana");
+  assert.ok(!ac("Karine").pode("semana", "editar"));
+  assert.ok(ac("Karine").pode("funcoesSemana", "editar", { funcao: "lanche" }), "Karine preenche o lanche");
+  assert.ok(!ac("Karine").pode("funcoesSemana", "editar", { funcao: "louvor" }), "mas não o louvor");
+  assert.ok(ac("Julia").pode("palavras", "criar"), "Mídia põe palavras");
+  assert.ok(!ac("Caio").pode("mensagens", "enviar"), "membro não manda no grupo");
+  assert.ok(ac("Bia").pode("mensagens", "enviar"), "núcleo manda no grupo");
+  assert.ok(!ac("Vitória").pode("responsaveis", "editar", { funcao: "lanche" }), "Líder de Funções não troca responsáveis");
+  assert.ok(ac("Pedro").total, "líder tem tudo");
 });
 
 test("cada um só edita a parte que o cargo ou a função permite", async () => {
@@ -274,4 +279,63 @@ test("senhas de líder do site: pessoal, geral e validade nos acessos", async ()
   const env = await selarAcesso(a.chave, a.topico, { tipo: "pessoa", token: g.celula.token, celula: "Teste", pessoa: "p1", nome: "Ana", priv: null, t: 1, expiraEm: 123 });
   const aberto = await abrirAcesso(a.chave, a.topico, env);
   assert.equal(aberto?.expiraEm, 123);
+});
+
+test("Painel de acesso: regras gravadas mudam o que cada cargo e função grava", async () => {
+  const { g, id } = await base();
+  const sid = "2026-12-18";
+  const [cfg0, org] = [...g.docs.values()];
+  const momentos = momentosDoPadrao(PADRAO_INICIAL);
+  const semLider: Doc = {
+    cab: entrada({ data: sid, inicio: "20:00", fim: "22:30", local: "", obs: "" }, agora() - 5_000),
+    ...Object.fromEntries(Object.entries(momentos).map(([k, v]) => [k, entrada(v, agora() - 5_000)])),
+  };
+  const calLider: Doc = { "e:festa": entrada({ titulo: "Festa", data: "2026-12-20", hora: "", local: "", descricao: "", tipo: "evento" }, agora() - 5_000) };
+  const cfg: Doc = {
+    ...cfg0,
+    // Membro: pode mandar no grupo e marcar eventos (editar só os dele); sem ver a semana, editar não vale.
+    "acesso:cargo:membro": entrada({
+      mensagens: { ler: "sim", enviar: "sim", cobrar: "nao" },
+      agenda: { ler: "sim", criar: "sim", editar: "dele", remover: "dele", confirmar: "sim" },
+      semana: { ler: "nao", editar: "sim" },
+    }),
+    // Lanche: não preenche mais a função da semana.
+    "acesso:funcao:lanche": entrada({ funcoesSemana: { ler: "sim", editar: "nao" }, momentos: { ler: "sim", editar: "dele" } }),
+  };
+  const lanche = { ...momentos["m:lanche"], nome: "Lanche trocado", ini: "19:00", linhas: [{ rotulo: "organizando", valor: "Karine" }, { rotulo: "Tipo do lanche", valor: "Pizza" }] };
+  const pessoas = new Map<string, Doc>([
+    [
+      id("Caio"),
+      {
+        "cal|e:meu": entrada({ titulo: "Boliche", data: "2026-12-21", hora: "", local: "", descricao: "", tipo: "extra" }, agora() - 2_000),
+        "cal|e:festa": entrada({ titulo: "Festa do Caio", data: "2026-12-20", hora: "", local: "", descricao: "", tipo: "evento" }),
+      },
+    ],
+    [
+      id("Karine"),
+      {
+        [`sem:${sid}|f:lanche`]: entrada({ quem: "Karine", detalhes: "" }),
+        [`sem:${sid}|m:lanche`]: entrada(lanche),
+      },
+    ],
+  ]);
+  const v = montarVisao({ cfg, org, cal: calLider, semanas: new Map([[sid, semLider]]), presencas: new Map(), pessoas });
+  const caio = v.acesso(id("Caio"));
+  assert.ok(caio.pode("mensagens", "enviar"), "membro agora manda no grupo");
+  assert.ok(!caio.pode("mensagens", "cobrar"));
+  assert.ok(!caio.pode("semana", "editar"), "sem ver a semana, editar não vale");
+  assert.equal(v.eventos.find((e) => e.id === "meu")?.titulo, "Boliche", "membro marca evento");
+  assert.equal(v.eventos.find((e) => e.id === "meu")?.criador, id("Caio"));
+  assert.equal(v.eventos.find((e) => e.id === "festa")?.titulo, "Festa", "mas não edita o evento do líder (só os dele)");
+  const s = v.semana(sid);
+  assert.equal(s.funcoes.has("lanche"), false, "a função Lanche não preenche mais a função da semana");
+  const mo = s.momentos.find((m) => m.id === "lanche");
+  assert.equal(mo?.linhas[1].valor, "Pizza", "só o dele: preenche os detalhes");
+  assert.equal(mo?.nome, "Lanche", "mas não muda o nome");
+  assert.equal(mo?.ini, "20:00", "nem o horário");
+  // Voltar ao padrão: sem regra gravada, vale o jeito de antes.
+  const v2 = montarVisao({ cfg: cfg0, org, cal: calLider, semanas: new Map([[sid, semLider]]), presencas: new Map(), pessoas });
+  assert.ok(!v2.acesso(id("Caio")).pode("mensagens", "enviar"));
+  assert.equal(v2.eventos.some((e) => e.id === "meu"), false, "membro não marca evento no padrão");
+  assert.equal(v2.semana(sid).funcoes.get("lanche")?.quem, "Karine");
 });

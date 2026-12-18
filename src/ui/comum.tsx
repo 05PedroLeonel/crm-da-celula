@@ -1,6 +1,7 @@
 // Peças de tela usadas em todo o site.
 import { Check, ChevronLeft, Copy, Lock, MessageCircle, X } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { nomeAcao, tabelaDef, type Acao, type TabelaId } from "../lib/acessos.ts";
 import { primeiroNome, type Visao } from "../lib/modelo.ts";
 import { useCelula } from "./contexto.tsx";
 
@@ -392,5 +393,26 @@ export function Responsaveis({ ids, eu, rotulo = "Responsável" }: { ids: string
         );
       })}
     </span>
+  );
+}
+
+/** Texto do cadeado: qual ação de qual tabela falta (com os nomes do Painel de acesso). */
+export function semAcesso(t: TabelaId, a: Acao): string {
+  return `Sem acesso a “${nomeAcao(t, a)}” em ${tabelaDef(t).nome}. Quem libera é o líder, no Painel de acesso.`;
+}
+
+/** No lugar de uma tabela que a pessoa não pode ver: cadeado e o porquê (não é defeito). */
+export function SemAcesso({ tabela, compacto }: { tabela: TabelaId; compacto?: boolean }) {
+  const t = tabelaDef(tabela);
+  return (
+    <div className={`sem-acesso${compacto ? " sem-acesso-compacto" : ""}`} role="note">
+      <span className="sem-acesso-icone">
+        <Lock size={compacto ? 16 : 22} aria-hidden />
+      </span>
+      <div>
+        <strong>{t.nome}</strong>
+        <div className="dica">Você não tem acesso a esta parte. Quem libera é o líder, no Painel de acesso.</div>
+      </div>
+    </div>
   );
 }

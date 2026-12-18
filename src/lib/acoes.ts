@@ -5,12 +5,11 @@ import { b64u, deUtf8, utf8 } from "./b64.ts";
 import { linkPessoal, type ChavePessoal } from "./celula.ts";
 import * as C from "./crypto.ts";
 import { valor } from "./doc.ts";
+import { montarAcesso, regrasParaGravar, type Acao, type Acesso, type Dono, type Papel, type Regras, type TabelaId } from "./acessos.ts";
 import {
-  ORGANIZAM,
   hojeISO,
   momentosDoPadrao,
   montarVisao,
-  permissoesDe,
   somarDias,
   type Avaliacao,
   type Aula,
@@ -92,35 +91,57 @@ function soLider(m: Motor) {
 // ------------------------------------------------------------------ quem é quem
 
 export interface Quem {
+  /** aparelho com a chave dos líderes (Líder ou LT): tudo liberado */
   lider: boolean;
   eu: string | null;
   pessoa: Pessoa | null;
-  organiza: boolean;
-  midia: boolean;
-  /** troca os responsáveis das funções (do Núcleo para cima) */
-  defineResponsaveis: boolean;
   /** funções em que é responsável */
   funcoes: string[];
-  /** vê dados de contato e cadastro completo */
-  veCadastro: boolean;
+  /** o que pode ver e fazer, pelo Painel de acesso (cargo + funções) */
+  acesso: Acesso;
+  /** atalho: pode fazer a ação na tabela? (com o dono, confere o "só o dele") */
+  pode(t: TabelaId, a: Acao, dono?: Dono): boolean;
 }
 
 export function quemSou(m: Motor, v: Visao): Quem {
-  const perm = permissoesDe(v);
   const eu = m.eu && m.conviteValido() !== false ? m.eu.id : null;
   const pessoa = eu ? (v.pessoas.get(eu) ?? null) : null;
   const lider = !!m.lider;
-  const cargo = eu ? perm.cargo(eu) : null;
-  return {
-    lider,
-    eu,
-    pessoa,
-    organiza: lider || (!!eu && perm.organiza(eu)),
-    midia: lider || (!!eu && perm.midia(eu)),
-    defineResponsaveis: lider || (!!eu && perm.ativo(eu) && ORGANIZAM.has(perm.cargo(eu))),
-    funcoes: eu ? v.funcoes.filter((f) => f.resp.includes(eu)).map((f) => f.id) : [],
-    veCadastro: lider || cargo === "nucleo" || cargo === "braco" || cargo === "lt" || cargo === "lider",
-  };
+  const funcoes = eu ? v.funcoes.filter((f) => f.resp.includes(eu)).map((f) => f.id) : [];
+  // Sem entrar como ninguém (só com o link), vale o que o cargo Visitante vê.
+  const acesso =
+    eu && !lider
+      ? v.acesso(eu)
+      : montarAcesso({
+          pessoa: eu,
+          cargo: lider ? (pessoa?.cargo ?? null) : "visitante",
+          funcoes,
+          ativo: lider ? !!pessoa : true,
+          lider,
+          regrasDe: v.regras,
+        });
+  return { lider, eu, pessoa, funcoes, acesso, pode: acesso.pode };
+}
+
+// ------------------------------------------------------------------ painel de acesso (só líderes)
+
+/** Grava as regras de um cargo ou função (Líder e LT). */
+export function salvarRegras(m: Motor, papel: Papel, regras: Regras): void {
+  soLider(m);
+  if (papel === "cargo:lider" || papel === "cargo:lt") throw new Error("Líder e LT têm acesso total.");
+  m.escrever(m.t.cfg, { [`acesso:${papel}`]: regrasParaGravar(regras) });
+}
+
+/** Volta um cargo ou função para o padrão (apaga o que foi gravado). */
+export function voltarAoPadrao(m: Motor, papel: Papel): void {
+  soLider(m);
+  m.escrever(m.t.cfg, { [`acesso:${papel}`]: null });
+}
+
+/** Quando as regras de um papel foram mudadas pela última vez (null = nunca, vale o padrão). */
+export function mudadoEm(m: Motor, papel: Papel): number | null {
+  const e = m.doc(m.t.cfg)?.[`acesso:${papel}`];
+  return e && e[2] ? e[0] : null;
 }
 
 // ------------------------------------------------------------------ pessoas e convites
@@ -208,9 +229,10 @@ export function salvarFuncao(m: Motor, id: string, dados: Partial<Funcao> | null
   });
 }
 
-/** Troca os responsáveis fixos de uma função (líder, núcleo ou Líder de Funções). */
+/** Troca os responsáveis fixos de uma função (quem tem "Responsáveis das funções → Trocar"). */
 export function definirResponsaveis(m: Motor, fid: string, resp: string[]): void {
-  if (!quemSou(m, visaoDe(m)).defineResponsaveis) throw new Error("Só do Núcleo para cima troca os responsáveis.");
+  if (!quemSou(m, visaoDe(m)).pode("responsaveis", "editar", { funcao: fid }))
+    throw new Error("Você não tem acesso para trocar os responsáveis desta função.");
   if (m.lider) salvarFuncao(m, fid, { resp });
   else escreverEm(m, "org", { [`fx:${fid}`]: resp });
 }

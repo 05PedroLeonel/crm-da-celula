@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Crown, HeartHandshake, IdCard, KeyRound, Link, ListChecks, LogOut, QrCode, Settings, UserRound, Users } from "lucide-react";
+import { ChevronLeft, ChevronRight, Crown, HeartHandshake, IdCard, KeyRound, Link, ListChecks, LogOut, QrCode, Settings, ShieldCheck, UserRound, Users } from "lucide-react";
 import { esquecerCelula } from "../lib/acesso.ts";
 import { nomeCargo } from "../lib/modelo.ts";
 import { Avatar, Botao, Cartao, Secao, Tela } from "../ui/comum.tsx";
@@ -17,6 +17,7 @@ export function Mais({ sair }: { sair: () => void }) {
     { rota: "/cadastro", nome: "Meu cadastro", icone: IdCard, mostrar: !quem.lider },
     { rota: "/convites", nome: "Links pessoais", icone: Link, mostrar: quem.lider },
     { rota: "/lideranca", nome: "Liderança", icone: Crown, mostrar: quem.lider },
+    { rota: "/acessos", nome: "Painel de acesso", icone: ShieldCheck, mostrar: quem.lider },
     { rota: "/config", nome: "Configurações e senhas", icone: Settings, mostrar: quem.lider },
     { rota: "/lider", nome: "Sou líder", icone: KeyRound, mostrar: !quem.lider },
   ].filter((i) => i.mostrar);

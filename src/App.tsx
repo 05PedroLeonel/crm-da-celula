@@ -13,6 +13,7 @@ import { RELAYS_PADRAO } from "./lib/relay.ts";
 import { Agenda } from "./telas/Agenda.tsx";
 import { Biblioteca } from "./telas/Biblioteca.tsx";
 import { Cadastro, Cadastros, QrCode } from "./telas/Cadastro.tsx";
+import { Acessos } from "./telas/Acessos.tsx";
 import { Configuracoes } from "./telas/Configuracoes.tsx";
 import { Convites } from "./telas/Convites.tsx";
 import { Discipulado } from "./telas/Discipulado.tsx";
@@ -241,6 +242,9 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
       break;
     case "config":
       tela = <Configuracoes />;
+      break;
+    case "acessos":
+      tela = <Acessos param={param} />;
       break;
     case "lider":
       tela = <SouLider />;

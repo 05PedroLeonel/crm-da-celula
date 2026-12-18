@@ -1,8 +1,8 @@
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { useState } from "react";
 import { definirResponsaveis, novoId, salvarFuncao } from "../lib/acoes.ts";
 import { type Funcao, type TipoFuncao } from "../lib/modelo.ts";
-import { Botao, Campo, Cartao, EscolherPessoas, Folha, Responsaveis, Seletor, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
+import { Botao, Campo, Cartao, EscolherPessoas, Folha, Responsaveis, SemAcesso, semAcesso, Seletor, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 const TIPOS: Array<{ valor: TipoFuncao; nome: string }> = [
@@ -26,6 +26,14 @@ export function Funcoes() {
     [lista[i], lista[j]] = [lista[j], lista[i]];
     void acao(() => lista.forEach((f, ordem) => f.ordem !== ordem && salvarFuncao(m, f.id, { ordem })));
   };
+  if (!quem.pode("funcoes", "ler"))
+    return (
+      <Tela titulo="Funções" voltar={() => ir("/mais")}>
+        <SemAcesso tabela="funcoes" />
+      </Tela>
+    );
+  const verResp = quem.pode("responsaveis", "ler");
+  const trocaAlguma = v.funcoes.some((f) => quem.pode("responsaveis", "editar", { funcao: f.id }));
   return (
     <Tela
       titulo="Funções"
@@ -40,23 +48,28 @@ export function Funcoes() {
       }
     >
       <p className="dica">
-        O responsável de cada função é quem preenche a parte dela na semana (só a dele). Quem troca os responsáveis é do Núcleo
-        para cima. {quem.defineResponsaveis ? "Toque numa função para trocar os responsáveis." : ""}
+        O responsável de cada função é quem preenche a parte dela na semana (só a dele). Quem pode trocar os responsáveis é
+        definido no Painel de acesso. {quem.lider ? "Use o botão de pessoas para trocar os responsáveis." : trocaAlguma ? "Toque numa função para trocar os responsáveis." : ""}
       </p>
       {v.funcoes.length ? (
         <div className="lista">
           {v.funcoes.map((f, i) => (
-            <Cartao key={f.id} onClick={quem.defineResponsaveis ? () => setResp({ id: f.id, ids: f.resp }) : undefined}>
+            // No aparelho de líder o cartão tem botões dentro; aí trocar os responsáveis é pelo botão próprio.
+            <Cartao
+              key={f.id}
+              onClick={!quem.lider && quem.pode("responsaveis", "editar", { funcao: f.id }) ? () => setResp({ id: f.id, ids: f.resp }) : undefined}
+            >
               <div className="linha-item">
                 <div>
                   <strong>{f.nome}</strong> {f.tipo !== "comum" && rotuloTipo(f.tipo) !== f.nome && <Tag cor="roxa">{rotuloTipo(f.tipo)}</Tag>}
                   <div className="dica pequena">
-                    <Responsaveis ids={f.resp} eu={quem.eu} />
+                    {verResp ? <Responsaveis ids={f.resp} eu={quem.eu} /> : <span className="resp-vazio">Responsáveis: sem acesso</span>}
                   </div>
                 </div>
-                {!quem.defineResponsaveis && <Trancado texto="Só do Núcleo para cima troca os responsáveis" />}
+                {!quem.pode("responsaveis", "editar", { funcao: f.id }) && <Trancado texto={semAcesso("responsaveis", "editar")} />}
                 {quem.lider && (
-                  <div className="botoes-mini" onClick={(e) => e.stopPropagation()}>
+                  <div className="botoes-mini">
+                    <Botao pequeno tipo="fantasma" icone={Users} titulo="Trocar os responsáveis" onClick={() => setResp({ id: f.id, ids: f.resp })} />
                     <Botao pequeno tipo="fantasma" icone={ArrowUp} titulo="Subir" desativado={i === 0} onClick={() => mover(i, -1)} />
                     <Botao pequeno tipo="fantasma" icone={ArrowDown} titulo="Descer" desativado={i === v.funcoes.length - 1} onClick={() => mover(i, 1)} />
                     <Botao pequeno tipo="fantasma" icone={Pencil} titulo="Editar função" onClick={() => setEditando({ id: f.id, f })} />

@@ -3221,3 +3221,218 @@ a.menu-site:hover {
 .momento-resp .resp-mini {
   margin-top: 0;
 }
+
+/* ------------------------------------------------------------------ sem acesso (cadeado) */
+
+.sem-acesso {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px dashed var(--linha-forte);
+  border-radius: var(--raio);
+  background: var(--papel);
+}
+.sem-acesso-icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--fundo);
+  color: var(--tinta-3);
+}
+.sem-acesso-compacto {
+  padding: 12px;
+}
+.sem-acesso-compacto .sem-acesso-icone {
+  width: 32px;
+  height: 32px;
+}
+.trancado-rotulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--tinta-3);
+  font-weight: 600;
+}
+p.dica .trancado {
+  width: 22px;
+  height: 22px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+p.dica .trancado svg {
+  width: 12px;
+  height: 12px;
+}
+.cartao-titulo .trancado {
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+}
+
+/* ------------------------------------------------------------------ painel de acesso */
+
+.acesso-grupo + .acesso-grupo {
+  margin-top: 14px;
+}
+.acesso-grupo-titulo {
+  margin: 0 0 8px 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--tinta-3);
+}
+.acesso-pessoas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+.acesso-copiar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.acesso-copiar > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.acesso-tabela {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.acesso-linha {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--linha);
+}
+.acesso-linha:first-of-type {
+  margin-top: 6px;
+}
+.acesso-linha-off .acesso-acao {
+  color: var(--tinta-3);
+}
+.acesso-acao {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--tinta);
+}
+.acesso-acao .dica {
+  font-weight: 500;
+}
+.niveis {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 11px;
+  background: #ebe7de;
+}
+.nivel {
+  border: 0;
+  background: none;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--tinta-2);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nivel:disabled {
+  cursor: not-allowed;
+}
+.nivel-on.nivel-nao {
+  background: var(--papel);
+  color: var(--vermelho);
+  box-shadow: var(--sombra);
+}
+.nivel-on.nivel-dele {
+  background: var(--amarelo-claro);
+  color: var(--amarelo);
+  box-shadow: var(--sombra);
+}
+.nivel-on.nivel-sim {
+  background: var(--verde);
+  color: #fff;
+  box-shadow: var(--sombra);
+}
+.acesso-so-lider,
+.acesso-fixo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tinta-3);
+  font-size: 13px;
+  font-weight: 600;
+}
+.acesso-fixo {
+  margin: 6px 0 0;
+}
+.acesso-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.acesso-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.acesso-chip.nivel-sim {
+  background: var(--verde-claro);
+  color: var(--verde);
+}
+.acesso-chip.nivel-dele {
+  background: var(--amarelo-claro);
+  color: var(--amarelo);
+}
+.acesso-chip.nivel-nao {
+  background: var(--fundo);
+  color: var(--tinta-3);
+  border: 1px solid var(--linha);
+}
+.acesso-rodape {
+  position: sticky;
+  bottom: calc(var(--abas) + 10px + env(safe-area-inset-bottom, 0px));
+  z-index: 5;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 10px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: color-mix(in srgb, var(--papel) 92%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--sombra);
+}
+@media (max-width: 380px) {
+  .acesso-linha {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .niveis {
+    align-self: flex-end;
+  }
+}

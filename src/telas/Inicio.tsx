@@ -50,13 +50,14 @@ export function Inicio() {
   const proxima = [...v.semanas].filter((s) => s.data >= hoje).sort((a, b) => a.data.localeCompare(b.data))[0];
   const sem = proxima ? v.semana(proxima.id) : null;
   const dataPadrao = proximoDia(v.padrao.dia, hoje);
-  const podeAbrir = quem.organiza && !v.semanas.some((s) => s.data === dataPadrao);
+  const verSemana = quem.pode("semana", "ler");
+  const podeAbrir = verSemana && quem.pode("semana", "criar") && !v.semanas.some((s) => s.data === dataPadrao);
   const aniv = aniversariantes(v, hoje, 8);
   const eventos = v.eventos.filter((e) => e.data >= hoje).slice(0, 3);
   const minhas = quem.funcoes.map((fid) => v.funcoes.find((f) => f.id === fid)).filter((f) => !!f);
   const faltam = sem ? [...new Set(pendencias(v, sem).map((f) => f.nome))] : [];
   const resumoFalta = faltam.length > 3 ? `${faltam.slice(0, 3).join(", ")} e mais ${faltam.length - 3}` : faltam.join(", ");
-  const parabens = quem.lider || quem.veCadastro || v.funcoes.some((f) => f.tipo === "aniversarios" && quem.eu && f.resp.includes(quem.eu));
+  const parabens = quem.pode("aniversarios", "enviar");
   const ativos = [...v.pessoas.values()].filter((p) => p.ativo && p.cargo !== "visitante").length;
   const abrir = () =>
     acao(() => {
@@ -75,6 +76,7 @@ export function Inicio() {
       {quem.lider && <CadastroPeloQr />}
       {!quem.lider && quem.eu && quem.pessoa && quem.pessoa.cargo !== "lider" && quem.pessoa.cargo !== "lt" && <CompletarCadastro />}
 
+      {verSemana && (
       <Secao titulo="Próxima célula">
         {sem ? (
           <Cartao destaque onClick={() => ir(`/semana/${sem.id}`)}>
@@ -116,7 +118,7 @@ export function Inicio() {
                   <Clock size={15} aria-hidden /> {horaCurta(v.padrao.inicio)} às {horaCurta(v.padrao.fim)}
                 </span>
                 <span className="dica">
-                  {quem.organiza
+                  {quem.pode("semana", "criar")
                     ? "A organização desta semana ainda não foi aberta. Abra para as pessoas preencherem as funções."
                     : "A organização desta semana ainda não foi aberta. Quando abrir, aparece aqui."}
                 </span>
@@ -135,6 +137,7 @@ export function Inicio() {
           </Botao>
         )}
       </Secao>
+      )}
 
       {minhas.length > 0 && (
         <Secao titulo={sem ? "Sua parte nesta semana" : "Suas funções"}>
@@ -174,7 +177,7 @@ export function Inicio() {
         </div>
       </Secao>
 
-      {!minhas.length && v.funcoes.length > 0 && (
+      {!minhas.length && v.funcoes.length > 0 && quem.pode("responsaveis", "ler") && (
         <Secao titulo="Quem cuida do quê">
           <Cartao onClick={() => ir("/funcoes")}>
             <ul className="resumo-funcoes">
@@ -189,7 +192,7 @@ export function Inicio() {
         </Secao>
       )}
 
-      {aniv.length > 0 && (
+      {aniv.length > 0 && quem.pode("aniversarios", "ler") && (
         <Secao titulo="Aniversários">
           <div className="lista">
             {aniv.map((a) => (
@@ -214,7 +217,7 @@ export function Inicio() {
         </Secao>
       )}
 
-      {eventos.length > 0 && (
+      {eventos.length > 0 && quem.pode("agenda", "ler") && (
         <Secao
           titulo="Próximos eventos"
           acao={

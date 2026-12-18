@@ -40,7 +40,23 @@ import {
   type Momento,
   type SemanaVista,
 } from "../lib/modelo.ts";
-import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Responsaveis, Secao, Seletor, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
+import {
+  Botao,
+  BotaoCopiar,
+  BotaoWhats,
+  Campo,
+  Cartao,
+  Folha,
+  Responsaveis,
+  Secao,
+  SemAcesso,
+  semAcesso,
+  Seletor,
+  Tag,
+  Tela,
+  Trancado,
+  Vazio,
+} from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 export function Semana({ sid }: { sid?: string }) {
@@ -54,11 +70,18 @@ export function Semana({ sid }: { sid?: string }) {
     ordenadas[ordenadas.length - 1];
   const [novaData, setNovaData] = useState(proximoDia(v.padrao.dia, hoje));
 
+  if (!quem.pode("semana", "ler"))
+    return (
+      <Tela titulo="Semana">
+        <SemAcesso tabela="semana" />
+      </Tela>
+    );
+
   if (!escolhida)
     return (
       <Tela titulo="Semana">
         <Vazio>Nenhuma semana aberta ainda.</Vazio>
-        {quem.organiza && (
+        {quem.pode("semana", "criar") && (
           <Cartao>
             <Campo rotulo="Data da célula" tipo="date" valor={novaData} mudar={setNovaData} />
             <Botao
@@ -95,7 +118,13 @@ export function Semana({ sid }: { sid?: string }) {
       <Pendencias s={s} />
       <Momentos s={s} />
       <FuncoesDaSemana s={s} />
-      {(quem.organiza || quem.lider) && <WhatsApp s={s} />}
+      {quem.pode("mensagens", "ler") ? (
+        <WhatsApp s={s} />
+      ) : (
+        <Secao titulo="WhatsApp">
+          <SemAcesso tabela="mensagens" compacto />
+        </Secao>
+      )}
       {quem.lider && (
         <Secao titulo="Depois da célula">
           <div className="botoes">
@@ -105,7 +134,7 @@ export function Semana({ sid }: { sid?: string }) {
           </div>
         </Secao>
       )}
-      {quem.organiza && (
+      {quem.pode("semana", "remover") && (
         <ApagarSemana
           aoApagar={() =>
             acao(() => {
@@ -115,9 +144,7 @@ export function Semana({ sid }: { sid?: string }) {
           }
         />
       )}
-      {quem.organiza && !proxima && (
-        <AbrirOutra />
-      )}
+      {quem.pode("semana", "criar") && !proxima && <AbrirOutra />}
     </Tela>
   );
 }
@@ -140,7 +167,7 @@ function Cabecalho({ s }: { s: SemanaVista }) {
           </span>
           {s.cab.obs && <span className="dica">{s.cab.obs}</span>}
         </div>
-        {quem.organiza ? (
+        {quem.pode("semana", "editar") ? (
           <Botao
             pequeno
             tipo="fantasma"
@@ -152,7 +179,7 @@ function Cabecalho({ s }: { s: SemanaVista }) {
             }}
           />
         ) : (
-          <Trancado texto="Só quem organiza a célula muda o horário e o local" />
+          <Trancado texto={semAcesso("semana", "editar")} />
         )}
       </div>
       {editando && (
@@ -207,12 +234,18 @@ function Momentos({ s }: { s: SemanaVista }) {
   const { v, quem } = useCelula();
   const [editando, setEditando] = useState<(Momento & { id: string }) | null>(null);
   const [novo, setNovo] = useState(false);
-  const podeEditar = (mo: Momento) => quem.organiza || (!!mo.funcao && quem.funcoes.includes(mo.funcao));
+  const podeEditar = (mo: Momento) => quem.pode("momentos", "editar", { funcao: mo.funcao });
+  if (!quem.pode("momentos", "ler"))
+    return (
+      <Secao titulo="Momentos da noite">
+        <SemAcesso tabela="momentos" compacto />
+      </Secao>
+    );
   return (
     <Secao
       titulo="Momentos da noite"
       acao={
-        quem.organiza && (
+        quem.pode("momentos", "criar") && (
           <Botao
             pequeno
             tipo="fantasma"
@@ -263,7 +296,7 @@ function Momentos({ s }: { s: SemanaVista }) {
                             }}
                           />
                         ) : (
-                          <Trancado texto={`Só o responsável por ${mo.nome} e quem organiza a célula alteram`} />
+                          <Trancado texto={semAcesso("momentos", "editar")} />
                         )}
                       </div>
                     </div>
@@ -276,7 +309,7 @@ function Momentos({ s }: { s: SemanaVista }) {
                     {mo.funcao && (
                       <div className="dica pequena momento-resp">
                         <span>Função: {v.funcoes.find((f) => f.id === mo.funcao)?.nome ?? "—"}</span>
-                        <Responsaveis ids={v.funcoes.find((f) => f.id === mo.funcao)?.resp ?? []} eu={quem.eu} />
+                        {quem.pode("responsaveis", "ler") && <Responsaveis ids={v.funcoes.find((f) => f.id === mo.funcao)?.resp ?? []} eu={quem.eu} />}
                       </div>
                     )}
                   </div>
@@ -293,7 +326,8 @@ function Momentos({ s }: { s: SemanaVista }) {
           s={s}
           momento={editando}
           novo={novo}
-          completo={quem.organiza}
+          completo={quem.acesso.nivelPara("momentos", "editar", { funcao: editando.funcao }) === "sim" || (novo && quem.pode("momentos", "criar"))}
+          podeTirar={quem.pode("momentos", "remover")}
           fechar={() => setEditando(null)}
         />
       )}
@@ -306,12 +340,15 @@ function EditarMomento({
   momento,
   novo,
   completo,
+  podeTirar,
   fechar,
 }: {
   s: SemanaVista;
   momento: Momento & { id: string };
   novo: boolean;
+  /** muda tudo (nome, horário, linhas, função); senão, só preenche os detalhes */
   completo: boolean;
+  podeTirar: boolean;
   fechar: () => void;
 }) {
   const { m, v } = useCelula();
@@ -330,7 +367,7 @@ function EditarMomento({
       fechar={fechar}
       rodape={
         <div className="botoes">
-          {!novo && completo && (
+          {!novo && podeTirar && (
             <Botao
               tipo="perigo"
               icone={Trash2}
@@ -392,7 +429,12 @@ function EditarMomento({
           Linha
         </Botao>
       )}
-      {!completo && <p className="dica">Quem organiza a célula muda o horário e as linhas; você preenche os detalhes.</p>}
+      {!completo && (
+        <p className="dica">
+          <Trancado texto={semAcesso("momentos", "editar")} /> Nome, horário e linhas ficam com quem organiza; você preenche os
+          detalhes do seu momento.
+        </p>
+      )}
     </Folha>
   );
 }
@@ -404,12 +446,19 @@ function FuncoesDaSemana({ s }: { s: SemanaVista }) {
   const [quemTxt, setQuemTxt] = useState("");
   const [detalhes, setDetalhes] = useState("");
   const fn = v.funcoes.find((f) => f.id === editando);
+  if (!quem.pode("funcoesSemana", "ler"))
+    return (
+      <Secao titulo="Funções">
+        <SemAcesso tabela="funcoesSemana" compacto />
+      </Secao>
+    );
+  const verResp = quem.pode("responsaveis", "ler");
   return (
     <Secao titulo="Funções" dica="Cada responsável preenche quem vai ficar com a função nesta semana.">
       <div className="lista">
         {v.funcoes.map((f) => {
           const minha = quem.funcoes.includes(f.id);
-          const pode = quem.organiza || minha;
+          const pode = quem.pode("funcoesSemana", "editar", { funcao: f.id });
           const ok = funcaoPreenchida(s, f.id);
           const det = s.funcoes.get(f.id)?.detalhes;
           return (
@@ -434,14 +483,16 @@ function FuncoesDaSemana({ s }: { s: SemanaVista }) {
                       {det ? ` · ${det}` : ""}
                     </div>
                   )}
-                  <div className="dica pequena">
-                    <Responsaveis ids={f.resp} eu={quem.eu} />
-                  </div>
+                  {verResp && (
+                    <div className="dica pequena">
+                      <Responsaveis ids={f.resp} eu={quem.eu} />
+                    </div>
+                  )}
                 </div>
                 <div className="botoes-mini">
                   {minha && <Tag cor="azul">Sua</Tag>}
                   {ok ? <Tag cor="verde">Ok</Tag> : <Tag cor="amarela">Falta</Tag>}
-                  {!pode && <Trancado texto={`Só o responsável por ${f.nome} e quem organiza a célula alteram`} />}
+                  {!pode && <Trancado texto={semAcesso("funcoesSemana", "editar")} />}
                 </div>
               </div>
             </Cartao>
@@ -504,17 +555,21 @@ function juntar(nomes: string[]): string {
 }
 
 function WhatsApp({ s }: { s: SemanaVista }) {
-  const { v, m } = useCelula();
+  const { v, m, quem } = useCelula();
   const [ver, setVer] = useState(false);
+  const podeCobrar = quem.pode("mensagens", "cobrar");
+  const podeEnviar = quem.pode("mensagens", "enviar");
   const cobrar = aCobrar(v, s);
   const msg = mensagemDoGrupo(v, s);
   return (
     <Secao titulo="WhatsApp" dica="O site monta a mensagem e abre o WhatsApp. É você quem envia.">
       <Cartao>
         <h3 className="cartao-titulo">
-          <Send size={17} aria-hidden /> Cobrar funções
+          <Send size={17} aria-hidden /> Cobrar funções {!podeCobrar && <Trancado texto={semAcesso("mensagens", "cobrar")} />}
         </h3>
-        {cobrar.length ? (
+        {!podeCobrar ? (
+          <p className="dica">Você não tem acesso para cobrar as funções. Quem libera é o líder, no Painel de acesso.</p>
+        ) : cobrar.length ? (
           <div className="lista-compacta">
             {cobrar.map((c) => {
               const p = v.pessoas.get(c.pessoa);
@@ -542,11 +597,23 @@ function WhatsApp({ s }: { s: SemanaVista }) {
         <h3 className="cartao-titulo">
           <Megaphone size={17} aria-hidden /> Atualizar o grupo
         </h3>
-        <p className="dica">Abre o WhatsApp com a “Organização da Célula” pronta. Escolha o grupo e envie.</p>
+        <p className="dica">
+          {podeEnviar
+            ? "Abre o WhatsApp com a “Organização da Célula” pronta. Escolha o grupo e envie."
+            : "Você pode ver a mensagem, mas não tem acesso para mandar no grupo. Quem libera é o líder, no Painel de acesso."}
+        </p>
         {ver && <pre className="previa">{msg}</pre>}
         <div className="botoes">
-          <BotaoWhats href={linkCompartilhar(msg)}>Mandar no grupo</BotaoWhats>
-          <BotaoCopiar texto={msg} />
+          {podeEnviar ? (
+            <>
+              <BotaoWhats href={linkCompartilhar(msg)}>Mandar no grupo</BotaoWhats>
+              <BotaoCopiar texto={msg} />
+            </>
+          ) : (
+            <span className="trancado-rotulo">
+              <Trancado texto={semAcesso("mensagens", "enviar")} /> Mandar no grupo
+            </span>
+          )}
           <Botao tipo="fantasma" onClick={() => setVer(!ver)}>
             {ver ? "Esconder" : "Ver mensagem"}
           </Botao>

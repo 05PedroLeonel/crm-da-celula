@@ -10,8 +10,19 @@
 //   "org|fx:<funcao>"          -> quem são os responsáveis de uma função
 //   "bib|w:<id>" / "bib|k:<id>" / "bib|a:<id>" -> palavras, cursos e aulas
 // e coisas só dela: "conf|<evento>", "ideia|<id>", "voto|<ideia>", "nota|<discípulo>|<id>".
-// A visão aceita o que a pessoa escreveu só onde o cargo ou a função dela permite, e o mais novo vence.
+// A visão aceita o que a pessoa escreveu só onde o Painel de acesso (src/lib/acessos.ts) permite ao cargo
+// ou às funções dela: criar, editar ou remover, tudo ou só o dela. As entradas são aplicadas em ordem de
+// tempo, então "criar" e "editar" se distinguem, e o "só o dele" olha quem criou cada registro.
 // Sem servidor, isso é uma trava do site: barra o uso normal, não alguém que monte as mensagens à mão.
+import {
+  montarAcesso,
+  normalizarRegras,
+  regrasPadrao,
+  type Acao,
+  type Acesso,
+  type Papel,
+  type Regras,
+} from "./acessos.ts";
 import { maisNova, valor, type Doc, type Entrada } from "./doc.ts";
 
 // ------------------------------------------------------------------ tipos
@@ -283,11 +294,28 @@ function lerPrefixo<T>(doc: Doc | undefined, prefixo: string): Map<string, { v: 
 /** Valor final de uma chave: a entrada do líder ou a mais nova de quem tinha permissão. */
 interface Candidata {
   e: Entrada;
+  /** quem escreveu a entrada que vale (null = líder) */
   pessoa: string | null;
+  /** quem criou o registro (null = líder), para o "só o dele" */
+  criador: string | null;
 }
 
-function mais(a: Candidata | undefined, b: Candidata): Candidata {
-  return !a || maisNova(b.e, a.e) ? b : a;
+/** O que a entrada faz com o registro: cria (não existia), remove (valor vazio) ou edita. */
+function acaoDe(novo: unknown, atual: Candidata | undefined): Acao {
+  if (novo === null || novo === undefined) return "remover";
+  return atual ? "editar" : "criar";
+}
+
+/** "Só o dele" num momento: a pessoa só preenche os detalhes; nome, horário, linhas e função ficam como estavam. */
+function preencherSo(atual: Momento, novo: unknown): Momento {
+  const n = novo && typeof novo === "object" ? (novo as Partial<Momento>) : {};
+  const linhasNovas = Array.isArray(n.linhas) ? n.linhas : [];
+  const linhas = (Array.isArray(atual.linhas) ? atual.linhas : []).map((l, i) => {
+    const mesma = linhasNovas.find((x) => x && x.rotulo === l.rotulo) ?? linhasNovas[i];
+    const valor = mesma && typeof mesma.valor === "string" ? mesma.valor.slice(0, 300) : l.valor;
+    return { rotulo: l.rotulo, valor };
+  });
+  return { ...atual, linhas };
 }
 
 export interface Fontes {
@@ -320,12 +348,13 @@ export interface Visao {
   pessoas: Map<string, Pessoa>;
   funcoes: Array<Funcao & { id: string }>;
   semanas: Array<{ id: string } & IndiceSemana>;
-  eventos: Array<Evento & { id: string }>;
+  /** criador: quem marcou (null = líder), para o "só o dele" */
+  eventos: Array<Evento & { id: string; criador: string | null }>;
   ideias: Array<Ideia & { id: string; autor: string; votos: string[] }>;
   confirmados: Map<string, string[]>;
-  palavras: Array<Palavra & { id: string }>;
-  cursos: Array<Curso & { id: string }>;
-  aulas: Array<Aula & { id: string }>;
+  palavras: Array<Palavra & { id: string; criador: string | null }>;
+  cursos: Array<Curso & { id: string; criador: string | null }>;
+  aulas: Array<Aula & { id: string; criador: string | null }>;
   semana(id: string): SemanaVista;
   presenca(id: string): Presenca;
   avaliacao(id: string): Avaliacao;
@@ -334,6 +363,10 @@ export interface Visao {
   ideiasEscondidas: Set<string>;
   /** o que cada pessoa colocou no próprio perfil */
   perfis: Map<string, PerfilPessoa>;
+  /** regras do Painel de acesso de um cargo ou função (gravadas ou o padrão) */
+  regras(papel: Papel): Regras;
+  /** o que uma pessoa pode ver e fazer (cargo + funções dela) */
+  acesso(pessoa: string): Acesso;
 }
 
 const PESSOA_VAZIA: Pessoa = {
@@ -354,16 +387,6 @@ export function pessoaDe(x: unknown): Pessoa | null {
   if (typeof p.nome !== "string" || !p.nome.trim()) return null;
   return { ...PESSOA_VAZIA, ...p, nome: p.nome } as Pessoa;
 }
-
-/** Contexto de permissões: cargos (só do líder) e responsáveis das funções. */
-export interface Permissoes {
-  cargo(id: string): Cargo;
-  organiza(id: string): boolean;
-  responsavel(fid: string, id: string): boolean;
-  midia(id: string): boolean;
-}
-
-export const ORGANIZAM: ReadonlySet<Cargo> = new Set(["lider", "lt", "nucleo"]);
 
 export function montarVisao(f: Fontes): Visao {
   // 1) pessoas e funções como os líderes deixaram
@@ -397,9 +420,31 @@ export function montarVisao(f: Fontes): Visao {
   }
   const cargo = (id: string): Cargo => pessoas.get(id)?.cargo ?? "visitante";
   const ativo = (id: string) => pessoas.has(id) && pessoas.get(id)?.ativo !== false;
-  // Quem troca os responsáveis das funções: só do Núcleo para cima (líder, LT, núcleo).
-  // Líder de Funções organiza a semana, mas não muda quem é responsável.
-  const defineResponsaveis = (id: string) => ativo(id) && ORGANIZAM.has(cargo(id));
+
+  // Regras do Painel de acesso: o que está gravado na configuração, ou o padrão do cargo / tipo da função.
+  const regrasCache = new Map<Papel, Regras>();
+  const regras = (papel: Papel): Regras => {
+    let r = regrasCache.get(papel);
+    if (!r) {
+      const tipo = papel.startsWith("funcao:") ? funcoesLider.get(papel.slice(7))?.tipo : undefined;
+      r = normalizarRegras(f.cfg?.[`acesso:${papel}`]?.[2], regrasPadrao(papel, tipo));
+      regrasCache.set(papel, r);
+    }
+    return r;
+  };
+  const acessoCom = (funcoesDe: (id: string) => string[]) => {
+    const cache = new Map<string, Acesso>();
+    return (id: string): Acesso => {
+      let a = cache.get(id);
+      if (!a) {
+        a = montarAcesso({ pessoa: id, cargo: cargo(id), funcoes: funcoesDe(id), ativo: ativo(id), regrasDe: regras });
+        cache.set(id, a);
+      }
+      return a;
+    };
+  };
+  // Para trocar responsáveis vale o que os líderes deixaram (sem depender da própria troca).
+  const acessoBase = acessoCom((id) => [...funcoesLider].filter(([, fn]) => fn.resp.includes(id)).map(([fid]) => fid));
 
   // 2) entradas das pessoas, por alvo
   const porAlvo = new Map<string, Array<{ chave: string; e: Entrada; pessoa: string }>>();
@@ -415,22 +460,49 @@ export function montarVisao(f: Fontes): Visao {
     }
   }
 
+  /**
+   * Junta o documento dos líderes com o que as pessoas escreveram, em ordem de tempo. A entrada do líder
+   * sempre vale; a de uma pessoa só vale se "decidir" deixar (pode devolver um valor ajustado).
+   * "atual" é o registro como está antes da entrada (undefined se não existe ou foi removido).
+   */
   function juntar(
     alvo: string,
     docLider: Doc | undefined,
-    permitido: (pessoa: string, chave: string) => boolean,
+    decidir: (pessoa: string, chave: string, novo: unknown, atual: Candidata | undefined) => boolean | { valor: unknown },
   ): Map<string, Candidata> {
-    const out = new Map<string, Candidata>();
-    if (docLider) for (const k of Object.keys(docLider)) out.set(k, { e: docLider[k], pessoa: null });
+    const lista = new Map<string, Array<{ e: Entrada; pessoa: string | null }>>();
+    if (docLider) for (const k of Object.keys(docLider)) lista.set(k, [{ e: docLider[k], pessoa: null }]);
     for (const x of porAlvo.get(alvo) ?? []) {
-      if (!permitido(x.pessoa, x.chave)) continue;
-      out.set(x.chave, mais(out.get(x.chave), { e: x.e, pessoa: x.pessoa }));
+      const l = lista.get(x.chave) ?? [];
+      l.push({ e: x.e, pessoa: x.pessoa });
+      lista.set(x.chave, l);
+    }
+    const out = new Map<string, Candidata>();
+    for (const [k, l] of lista) {
+      l.sort((a, b) => (maisNova(a.e, b.e) ? 1 : maisNova(b.e, a.e) ? -1 : 0));
+      let atual: Candidata | undefined;
+      for (const c of l) {
+        const vivo = atual && atual.e[2] !== null && atual.e[2] !== undefined ? atual : undefined;
+        if (c.pessoa === null) {
+          atual = { e: c.e, pessoa: null, criador: vivo ? vivo.criador : null };
+          continue;
+        }
+        const d = decidir(c.pessoa, k, c.e[2], vivo);
+        if (d === false) continue;
+        const e: Entrada = d === true ? c.e : [c.e[0], c.e[1], d.valor];
+        atual = { e, pessoa: c.pessoa, criador: vivo ? vivo.criador : c.pessoa };
+      }
+      if (atual) out.set(k, atual);
     }
     return out;
   }
 
-  // 3) funções com os responsáveis trocados por quem organiza
-  const org = juntar("org", f.org, (pessoa, chave) => chave.startsWith("fx:") && defineResponsaveis(pessoa));
+  // 3) funções com os responsáveis trocados por quem tem acesso (Responsáveis das funções → Trocar)
+  const org = juntar(
+    "org",
+    f.org,
+    (pessoa, chave) => chave.startsWith("fx:") && acessoBase(pessoa).pode("responsaveis", "editar", { funcao: chave.slice(3) }),
+  );
   const funcoes: Array<Funcao & { id: string }> = [];
   for (const [id, fn] of funcoesLider) {
     const fx = org.get(`fx:${id}`);
@@ -440,23 +512,31 @@ export function montarVisao(f: Fontes): Visao {
     funcoes.push({ ...fn, id, resp: resp.filter((r) => pessoas.has(r)) });
   }
   funcoes.sort((a, b) => a.ordem - b.ordem || a.nome.localeCompare(b.nome));
-  const porId = new Map(funcoes.map((fn) => [fn.id, fn]));
 
-  const responsavel = (fid: string, id: string) => !!porId.get(fid)?.resp.includes(id);
-  const midia = (id: string) => funcoes.some((fn) => fn.tipo === "midia" && fn.resp.includes(id));
-  const organiza = (id: string) =>
-    ativo(id) && (ORGANIZAM.has(cargo(id)) || funcoes.some((fn) => fn.tipo === "lider-funcoes" && fn.resp.includes(id)));
+  // Acesso final de cada pessoa: cargo + funções de que é responsável.
+  const acesso = acessoCom((id) => funcoes.filter((fn) => fn.resp.includes(id)).map((fn) => fn.id));
 
   // 4) agenda e índice das semanas
-  const cal = juntar("cal", f.cal, (pessoa, chave) => (chave.startsWith("s:") || chave.startsWith("e:")) && organiza(pessoa));
+  const cal = juntar("cal", f.cal, (pessoa, chave, novo, atual) => {
+    const ac = acesso(pessoa);
+    const acao = acaoDe(novo, atual);
+    if (chave.startsWith("s:")) {
+      // só o líder marca a semana como consolidada
+      if (novo && typeof novo === "object" && (novo as IndiceSemana).consolidada) return false;
+      return ac.pode("semana", acao);
+    }
+    if (chave.startsWith("e:")) return ac.pode("agenda", acao, acao === "criar" ? undefined : { autor: atual?.criador ?? null });
+    if (chave.startsWith("x:")) return ac.pode("ideias", "remover", { autor: chave.slice(2).split(".")[0] });
+    return false;
+  });
   const semanas: Array<{ id: string } & IndiceSemana> = [];
-  const eventos: Array<Evento & { id: string }> = [];
+  const eventos: Visao["eventos"] = [];
   const ideiasEscondidas = new Set<string>();
   for (const [k, c] of cal) {
     const v = c.e[2];
     if (v === null || v === undefined) continue;
     if (k.startsWith("s:") && typeof (v as IndiceSemana).data === "string") semanas.push({ id: k.slice(2), ...(v as IndiceSemana) });
-    else if (k.startsWith("e:") && typeof (v as Evento).titulo === "string") eventos.push({ id: k.slice(2), ...(v as Evento) });
+    else if (k.startsWith("e:") && typeof (v as Evento).titulo === "string") eventos.push({ id: k.slice(2), ...(v as Evento), criador: c.criador });
     else if (k.startsWith("x:") && v) ideiasEscondidas.add(k.slice(2));
   }
   // Semanas que existem só como documento (abertas antes do índice chegar) também aparecem.
@@ -469,16 +549,21 @@ export function montarVisao(f: Fontes): Visao {
   eventos.sort((a, b) => a.data.localeCompare(b.data) || a.hora.localeCompare(b.hora));
 
   // 5) biblioteca
-  const bib = juntar("bib", f.bib, (pessoa) => midia(pessoa) || organiza(pessoa));
-  const palavras: Array<Palavra & { id: string }> = [];
-  const cursos: Array<Curso & { id: string }> = [];
-  const aulas: Array<Aula & { id: string }> = [];
+  const bib = juntar("bib", f.bib, (pessoa, chave, novo, atual) => {
+    const tabela = chave.startsWith("w:") ? "palavras" : chave.startsWith("k:") || chave.startsWith("a:") ? "cursos" : null;
+    if (!tabela) return false;
+    const acao = acaoDe(novo, atual);
+    return acesso(pessoa).pode(tabela, acao, acao === "criar" ? undefined : { autor: atual?.criador ?? null });
+  });
+  const palavras: Visao["palavras"] = [];
+  const cursos: Visao["cursos"] = [];
+  const aulas: Visao["aulas"] = [];
   for (const [k, c] of bib) {
     const v = c.e[2] as Record<string, unknown> | null;
     if (!v || typeof v !== "object" || typeof v.titulo !== "string") continue;
-    if (k.startsWith("w:")) palavras.push({ id: k.slice(2), ...(v as unknown as Palavra) });
-    else if (k.startsWith("k:")) cursos.push({ id: k.slice(2), ...(v as unknown as Curso) });
-    else if (k.startsWith("a:")) aulas.push({ id: k.slice(2), ...(v as unknown as Aula) });
+    if (k.startsWith("w:")) palavras.push({ id: k.slice(2), ...(v as unknown as Palavra), criador: c.criador });
+    else if (k.startsWith("k:")) cursos.push({ id: k.slice(2), ...(v as unknown as Curso), criador: c.criador });
+    else if (k.startsWith("a:")) aulas.push({ id: k.slice(2), ...(v as unknown as Aula), criador: c.criador });
   }
   palavras.sort((a, b) => b.data.localeCompare(a.data));
   cursos.sort((a, b) => a.ordem - b.ordem || a.titulo.localeCompare(b.titulo));
@@ -490,15 +575,17 @@ export function montarVisao(f: Fontes): Visao {
   const confirmados = new Map<string, string[]>();
   for (const [pessoa, doc] of f.pessoas) {
     if (!ativo(pessoa)) continue;
+    const ac = acesso(pessoa);
     for (const k of Object.keys(doc)) {
       const v = doc[k][2];
       if (k.startsWith("ideia|")) {
+        if (!ac.pode("ideias", "criar")) continue;
         const i = v as Ideia | null;
         if (i && typeof i.texto === "string" && i.texto.trim()) ideias.push({ ...i, id: `${pessoa}.${k.slice(6)}`, autor: pessoa, votos: [] });
-      } else if (k.startsWith("voto|") && v === true) {
+      } else if (k.startsWith("voto|") && v === true && ac.pode("ideias", "votar")) {
         const alvo = k.slice(5);
         votos.set(alvo, [...(votos.get(alvo) ?? []), pessoa]);
-      } else if (k.startsWith("conf|") && v === true) {
+      } else if (k.startsWith("conf|") && v === true && ac.pode("agenda", "confirmar")) {
         const alvo = k.slice(5);
         confirmados.set(alvo, [...(confirmados.get(alvo) ?? []), pessoa]);
       }
@@ -514,18 +601,24 @@ export function montarVisao(f: Fontes): Visao {
   function semana(id: string): SemanaVista {
     const alvo = `sem:${id}`;
     const docLider = f.semanas.get(id);
-    // A função ligada a cada momento vem de quem organiza (líderes, núcleo, Líder de Funções).
-    const base = juntar(alvo, docLider, (pessoa, chave) => chave.startsWith("m:") && organiza(pessoa));
-    const funcaoDoMomento = (mid: string) => {
-      const m = base.get(`m:${mid}`)?.e[2] as Momento | null | undefined;
-      return m && typeof m === "object" ? m.funcao : null;
-    };
-    const juntado = juntar(alvo, docLider, (pessoa, chave) => {
-      if (organiza(pessoa)) return chave === "cab" || chave.startsWith("m:") || chave.startsWith("f:");
-      if (chave.startsWith("f:")) return responsavel(chave.slice(2), pessoa);
+    const juntado = juntar(alvo, docLider, (pessoa, chave, novo, atual) => {
+      const ac = acesso(pessoa);
+      const acao = acaoDe(novo, atual);
+      if (chave === "cab") {
+        if (acao === "remover") return false;
+        // quem abre a semana grava o cabeçalho junto
+        return ac.pode("semana", "editar") || (acao === "criar" && ac.pode("semana", "criar"));
+      }
+      if (chave.startsWith("f:")) return ac.pode("funcoesSemana", "editar", { funcao: chave.slice(2) });
       if (chave.startsWith("m:")) {
-        const fid = funcaoDoMomento(chave.slice(2));
-        return !!fid && responsavel(fid, pessoa);
+        // quem abre a semana também cria os momentos do padrão
+        if (acao === "criar") return ac.pode("momentos", "criar") || ac.pode("semana", "criar");
+        if (acao === "remover") return ac.pode("momentos", "remover");
+        const mo = atual?.e[2] as Momento;
+        const nivel = ac.nivelPara("momentos", "editar", { funcao: mo?.funcao ?? null });
+        if (nivel === "sim") return true;
+        if (nivel === "dele") return { valor: preencherSo(mo, novo) };
+        return false;
       }
       return false;
     });
@@ -600,21 +693,11 @@ export function montarVisao(f: Fontes): Visao {
     notas,
     ideiasEscondidas,
     perfis,
+    regras,
+    acesso,
   };
 }
 
-/** Permissões de uma pessoa (pela visão já montada). */
-export function permissoesDe(v: Visao) {
-  const ativo = (id: string) => v.pessoas.has(id) && v.pessoas.get(id)?.ativo !== false;
-  const cargo = (id: string): Cargo => v.pessoas.get(id)?.cargo ?? "visitante";
-  const organiza = (id: string) =>
-    ativo(id) &&
-    (ORGANIZAM.has(cargo(id)) || v.funcoes.some((fn) => fn.tipo === "lider-funcoes" && fn.resp.includes(id)));
-  const responsavel = (fid: string, id: string) =>
-    ativo(id) && !!v.funcoes.find((fn) => fn.id === fid)?.resp.includes(id);
-  const midia = (id: string) => ativo(id) && v.funcoes.some((fn) => fn.tipo === "midia" && fn.resp.includes(id));
-  return { cargo, organiza, responsavel, midia, ativo } satisfies Permissoes & { ativo(id: string): boolean };
-}
 
 // ------------------------------------------------------------------ ajudas
 

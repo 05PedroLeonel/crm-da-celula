@@ -74,28 +74,49 @@ inicial, no QR Code, na imagem para imprimir e no cadastro de quem chega.
 O avatar no topo abre o perfil: foto, versículo favorito, funções, semanas servindo, cursos com progresso, palavras
 favoritas (estrela na palavra), eventos confirmados, ideias, discipulado e como entrar em outro aparelho.
 
-## Cargos e funções (estilo Discord)
+## Cargos, funções e o Painel de acesso
 
-Cada pessoa tem **um cargo** e pode ser responsável por **funções**. A permissão é a soma dos dois.
+Cada pessoa tem **um cargo** e pode ser responsável por **funções**. O acesso é a **soma** dos dois: em cada ação vale o
+maior nível. Não existe "negar": para tirar um acesso, diminua o nível no cargo ou na função.
 
-| Área | Líder e LT | Núcleo | Braço direito | Membro | Quem tem a função |
-| --- | --- | --- | --- | --- | --- |
-| Pessoas, cargos, funções, configurações | Edita | Vê (troca responsáveis) | Vê | Vê nomes | Líder de Funções troca responsáveis |
-| Organização da semana | Edita tudo | Edita tudo | Vê | Vê | Edita a parte da função (e o momento ligado a ela) |
-| Presença e faltas | Edita | — | — | — | — |
-| Liderança (pontos fortes e fracos, futuros LT) | Edita | — | — | — | — |
-| Discipulado | Vê quem discipula quem | Os próprios | Os próprios | Os próprios | — |
-| Agenda e extracélula | Edita | Edita | Sugere ideias | Sugere ideias, vota, confirma | — |
-| Palavras e cursos | Edita | Vê | Vê | Vê | Mídia publica |
-| Botões de WhatsApp | Usa | Usa | — | — | Líder de Funções usa |
+**Painel de acesso** (Mais → Painel de acesso, só Líder e LT) tem três listas:
 
-- **Líderes e LTs** entram com a **senha de líder** (Mais → Sou líder). Cada líder pode ter a sua senha.
-- **As outras pessoas** entram pelo **link pessoal** que o líder manda pelo WhatsApp (Pessoas → pessoa → Link pessoal).
-  O link leva a chave de assinatura da pessoa: o que ela escreve só vale onde o cargo ou a função dela permite.
-  "Trocar link" cancela o antigo.
-- **Presença, liderança e os links pessoais** ficam cifrados com a chave só dos líderes.
+- **Cargos**: Líder e LT (acesso total, fixo), Núcleo, Braço direito, Membro e Visitante (vale também para quem abre o link
+  sem entrar).
+- **Funções**: cada função vira um papel "Responsável <função>", que soma ao cargo de quem é responsável.
+- **Tabelas**: cada parte do site. Tocando numa tabela, aparece quem acessa.
+
+Em cada cargo ou função, tabela por tabela, cada ação tem **Não**, **Só o dele** ou **Sim**:
+
+| Grupo | Tabela | Ações |
+| --- | --- | --- |
+| Semana | Semana | Ver, Abrir semana nova, Mudar horário/local/recado, Apagar |
+| Semana | Momentos da noite | Ver, Pôr momento, Preencher e mudar (só o dele = só preenche os momentos da função dele), Tirar |
+| Semana | Funções da semana | Ver, Preencher (só o dele = só a função de que é responsável) |
+| Semana | Mensagens do WhatsApp | Ver a mensagem, Mandar no grupo, Cobrar as funções |
+| Célula | Agenda | Ver, Marcar evento, Editar e Apagar (só o dele = os que marcou), Confirmar que vai |
+| Célula | Ideias de extracélula | Ver, Sugerir, Votar, Tirar (só as dele ou todas) |
+| Célula | Aniversários | Ver, Mandar parabéns |
+| Célula | Pessoas | Ver a lista (cadastrar, editar e tirar: só Líder e LT) |
+| Célula | Contatos e cadastro | Ver a ficha dos outros |
+| Funções | Funções | Ver (criar, editar e apagar: só Líder e LT) |
+| Funções | Responsáveis das funções | Ver, Trocar (só o dele = os da função dele) |
+| Palavras e cursos | Palavras / Cursos e aulas | Ver, Criar, Editar e Apagar (só o dele = o que criou) |
+| Só líderes | Presença, Liderança, QR Code e cadastros, Links pessoais, Configurações, Painel | Fixo: Líder e LT |
+
+- **Sem "Ver", nada mais vale** naquela tabela; liberar uma ação liga o "Ver" junto.
+- **Padrão**: sem nada gravado, vale o jeito de antes do painel (Núcleo e Líder de Funções organizam, o responsável
+  preenche a dele, a Mídia publica palavras, Núcleo e Braço direito veem os contatos e mandam parabéns...). "Padrão" no
+  editor apaga o que foi gravado.
+- **Testar**: escolha uma pessoa e veja tudo o que ela pode, e por qual cargo ou função.
+- Onde a pessoa vê mas não pode mexer, aparece um **cadeado** com o nome da ação e da tabela, para não parecer defeito.
+- As regras ficam na configuração da célula (`acesso:<papel>`), que só os líderes gravam. Cada aparelho aplica as regras
+  ao juntar o que as pessoas escreveram, em ordem de tempo: assim "criar", "editar" e "remover" se distinguem e o "só o
+  dele" olha quem criou cada registro.
+- **Presença, liderança e os links pessoais** ficam cifrados com a chave só dos líderes: por isso são fixos de Líder e LT.
 - **Anotações de discipulado** ficam cifradas com uma senha que só quem escreveu sabe: nem os líderes leem.
-- Sem servidor, as permissões são uma trava do site: barram o uso normal, não alguém que monte as mensagens à mão.
+- Sem servidor, as permissões são uma trava do site: barram o uso normal, não alguém que monte as mensagens à mão. "Ver"
+  esconde a tabela no site; quem tem o link da célula consegue abrir os dados não cifrados para líderes.
 
 ## A semana
 
