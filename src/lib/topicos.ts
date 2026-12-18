@@ -3,11 +3,13 @@
 
 export type Tipo =
   | "cfg" // configuração: chaves dos líderes, cofres das senhas, nome, padrões da semana
-  | "org" // pessoas, cargos e funções
+  | "org" // cargos e funções (e as pessoas antigas, de antes de existir o "pe")
+  | "pe" // uma pessoa da célula (um documento por pessoa: cabe muita gente)
   | "cal" // índice das semanas e agenda (eventos, extracélulas)
   | "bib" // palavras, cursos e aulas
   | "sem" // uma semana: cabeçalho, momentos da noite e funções
-  | "lid" // só líderes: liderança (pontos fortes e fracos) e convites
+  | "lid" // só líderes: senha da sala e o que não é de uma pessoa só
+  | "lm" // só líderes, uma pessoa: chave do convite, avaliação, cadastro e acessos dela
   | "lp" // só líderes: presença de uma semana
   | "cad" // cadastro de uma pessoa nova pelo QR Code (cifrado para os líderes)
   | "m"; // documento de uma pessoa (assinado pela chave dela)
@@ -28,6 +30,8 @@ export function topicos(base: string) {
     cal: `${base}/cal`,
     bib: `${base}/bib`,
     lid: `${base}/lid`,
+    pe: (id: string) => `${base}/pe/${id}`,
+    lm: (id: string) => `${base}/lm/${id}`,
     sem: (id: string) => `${base}/sem/${id}`,
     lp: (id: string) => `${base}/lp/${id}`,
     cad: (id: string) => `${base}/cad/${id}`,
@@ -47,6 +51,8 @@ export function classificar(base: string, topico: string): Classificado | null {
     case "bib":
     case "lid":
       return p.length === 1 ? { tipo: p[0] } : null;
+    case "pe":
+    case "lm":
     case "sem":
     case "lp":
     case "cad":
@@ -57,7 +63,19 @@ export function classificar(base: string, topico: string): Classificado | null {
 }
 
 /** Escritos e assinados pelos líderes. */
-export const TIPOS_LIDER: ReadonlySet<Tipo> = new Set(["cfg", "org", "cal", "bib", "sem", "lid", "lp"]);
+export const TIPOS_LIDER: ReadonlySet<Tipo> = new Set(["cfg", "org", "pe", "cal", "bib", "sem", "lid", "lm", "lp"]);
 
 /** Só os líderes leem (cifrados com a chave dos líderes). */
-export const TIPOS_SO_LIDERES: ReadonlySet<Tipo> = new Set(["lid", "lp"]);
+export const TIPOS_SO_LIDERES: ReadonlySet<Tipo> = new Set(["lid", "lm", "lp"]);
+
+/**
+ * Com muita gente, "org" e "lid" passariam do tamanho que os relays aceitam numa mensagem (~100 KB).
+ * Por isso o que é de uma pessoa só vai para um documento dela ("pe" e "lm"); quem lê vê tudo junto.
+ * Devolve o id da pessoa quando a chave vai para o documento dela.
+ */
+export function fatiaDe(chave: string, tipo: "pe" | "lm"): string | null {
+  const r = tipo === "pe" ? /^p:([A-Za-z0-9_-]{1,40})$/ : /^(?:cv|av|cad|acesso|sn):([A-Za-z0-9_-]{1,40})(?::.*)?$/;
+  const x = r.exec(chave);
+  if (!x || (tipo === "lm" && x[1] === "sala")) return null;
+  return x[1];
+}

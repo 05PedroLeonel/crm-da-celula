@@ -28,7 +28,7 @@ import { agora, atrasado, docValido, mesclar, revisao, valor, type Doc } from ".
 import { abrirEnvelope, envelopeValido, LIMITE_ENVELOPE, selar, verificarEnvelope, type Envelope } from "./envelope.ts";
 import { TOPICO_ACESSO } from "./acesso.ts";
 import { Relay, RELAYS_PADRAO } from "./relay.ts";
-import { classificar, TIPOS_LIDER, TIPOS_SO_LIDERES, topicos, type Classificado, type Topicos } from "./topicos.ts";
+import { classificar, fatiaDe, TIPOS_LIDER, TIPOS_SO_LIDERES, topicos, type Classificado, type Topicos } from "./topicos.ts";
 
 export type EventoMotor =
   | { tipo: "doc"; topico: string; c: Classificado; novas: string[]; remoto: boolean }
@@ -57,7 +57,8 @@ export class Motor {
   eu: ChavePessoal | null = null;
   /** chaves dos líderes (senha de líder) */
   lider: SegredosLider | null = null;
-  readonly docs = new Map<string, Doc>();
+  readonly docs = new MapaVersionado<string, Doc>();
+  private juntos = new Map<string, { v: number; doc: Doc | undefined }>();
   conexao = { conectados: 0, total: 0 };
   versao = 0;
 
@@ -193,7 +194,7 @@ export class Motor {
     const essencial: Record<string, Bruto> = {};
     for (const [t, b] of Object.entries(out)) {
       const tipo = classificar(this.celula.base, t)?.tipo;
-      if (tipo === "cfg" || tipo === "org" || tipo === "cal" || tipo === "lid" || tipo === "bib") essencial[t] = b;
+      if (tipo === "cfg" || tipo === "org" || tipo === "pe" || tipo === "cal" || tipo === "lid" || tipo === "lm" || tipo === "bib") essencial[t] = b;
     }
     A.gravar(`${this.arm}.brutos`, essencial);
   }
@@ -390,11 +391,11 @@ export class Motor {
 
   /** Os acessos (senha da sala e senhas por pessoa) ficam no doc dos líderes; os aparelhos de líder reenviam. */
   acessos(): Array<{ chave: string; topico: string; env: unknown }> {
-    const lid = this.docs.get(this.t.lid);
+    const lid = this.doc(this.t.lid);
     const out: Array<{ chave: string; topico: string; env: unknown }> = [];
     if (!lid) return out;
     for (const k of Object.keys(lid)) {
-      if (!k.startsWith("acesso:")) continue;
+      if (!k.startsWith("acesso:") && !k.startsWith("sn:") && !k.startsWith("snv:")) continue;
       const v = lid[k][2] as { topico?: unknown; env?: unknown } | null;
       if (v && typeof v.topico === "string" && TOPICO_ACESSO.test(v.topico) && v.env) out.push({ chave: k, topico: v.topico, env: v.env });
     }
@@ -503,10 +504,12 @@ export class Motor {
         return ver && (await verificarEnvelope(topico, env, ver)) ? doc : null;
       }
       case "org":
+      case "pe":
       case "cal":
       case "bib":
       case "sem":
       case "lid":
+      case "lm":
       case "lp": {
         const ver = await this.verificadorLider();
         if (!ver) return "pendente";
@@ -531,10 +534,11 @@ export class Motor {
   }
 
   private aoMudar(topico: string, c: Classificado, novas: string[], remoto: boolean) {
-    if (c.tipo === "org") this.conferirMeuAcesso();
-    if (c.tipo === "cfg" || c.tipo === "org") {
+    const pessoas = c.tipo === "org" || c.tipo === "pe";
+    if (pessoas) this.conferirMeuAcesso();
+    if (c.tipo === "cfg" || pessoas) {
       this.repetirPendentes();
-      if (c.tipo === "org") this.revalidarPessoas(novas);
+      if (pessoas) this.revalidarPessoas(novas);
       for (const t of [...this.bloqueados]) this.agendarPublicacao(t, 50);
     }
     this.emitir({ tipo: "doc", topico, c, novas, remoto });
@@ -601,7 +605,7 @@ export class Motor {
 
   /** Chave pública cadastrada pelos líderes para a pessoa (org, p:<id>.chave). */
   chavePublicaDe(id: string): JsonWebKey | null {
-    const p = valor<{ chave?: JsonWebKey | null }>(this.docs.get(this.t.org), `p:${id}`);
+    const p = valor<{ chave?: JsonWebKey | null }>(this.doc(this.t.org), `p:${id}`);
     return p?.chave?.x && p.chave.y ? p.chave : null;
   }
 
@@ -642,6 +646,24 @@ export class Motor {
 
   /** Grava valores num documento próprio e agenda a publicação (cifrada e assinada). */
   escrever(topico: string, valores: Record<string, unknown>): void {
+    if (topico === this.t.org || topico === this.t.lid) {
+      // o que é de uma pessoa só vai para o documento dela (ver fatiaDe)
+      const tipo = topico === this.t.org ? "pe" : "lm";
+      const grupos = new Map<string, Record<string, unknown>>();
+      for (const [k, v] of Object.entries(valores)) {
+        const id = fatiaDe(k, tipo);
+        const destino = id ? `${this.t.base}/${tipo}/${id}` : topico;
+        let g = grupos.get(destino);
+        if (!g) grupos.set(destino, (g = {}));
+        g[k] = v;
+      }
+      for (const [t, g] of grupos) this.escreverUm(t, g);
+      return;
+    }
+    this.escreverUm(topico, valores);
+  }
+
+  private escreverUm(topico: string, valores: Record<string, unknown>): void {
     const c = classificar(this.celula.base, topico);
     if (!c || !this.souEscritor(c)) throw new Error("Sem permissão para escrever aqui");
     const doc: Doc = { ...(this.docs.get(topico) ?? {}) };
@@ -892,7 +914,32 @@ export class Motor {
   // ------------------------------------------------------------------ leitura
 
   doc(topico: string): Doc | undefined {
+    if (topico === this.t.org) return this.juntar(topico, "pe");
+    if (topico === this.t.lid) return this.juntar(topico, "lm");
     return this.docs.get(topico);
+  }
+
+  /** O documento junto com os documentos de cada pessoa (ver fatiaDe); vale o valor mais novo de cada chave. */
+  private juntar(topico: string, tipo: "pe" | "lm"): Doc | undefined {
+    const v = this.docs.versao;
+    const cache = this.juntos.get(topico);
+    if (cache && cache.v === v) return cache.doc;
+    const prefixo = `${this.t.base}/${tipo}/`;
+    let out = this.docs.get(topico);
+    let copia = false;
+    for (const [t, d] of this.docs) {
+      if (!t.startsWith(prefixo)) continue;
+      if (!copia) {
+        out = { ...(out ?? {}) };
+        copia = true;
+      }
+      for (const [k, e] of Object.entries(d)) {
+        const a = out![k];
+        if (!a || e[0] >= a[0]) out![k] = e;
+      }
+    }
+    this.juntos.set(topico, { v, doc: out });
+    return out;
   }
 
   /** Documentos com id de um tipo (sem, lp, m): id -> documento. */
@@ -928,5 +975,22 @@ export class Motor {
     const alvos = new Set<string>([...this.docs.keys(), ...this.brutos.keys(), ...this.acessos().map((a) => a.topico)]);
     alvos.delete(this.t.cfg);
     for (const t of alvos) this.relay?.publicar(t, "", { reter: true });
+  }
+}
+
+/** Map que conta as mudanças (para saber quando refazer os documentos juntos). */
+class MapaVersionado<K, V> extends Map<K, V> {
+  versao = 0;
+  set(k: K, v: V): this {
+    this.versao++;
+    return super.set(k, v);
+  }
+  delete(k: K): boolean {
+    this.versao++;
+    return super.delete(k);
+  }
+  clear(): void {
+    this.versao++;
+    super.clear();
   }
 }

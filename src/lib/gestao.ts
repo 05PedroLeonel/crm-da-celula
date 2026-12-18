@@ -6,13 +6,15 @@
 // Os líderes veem e controlam todas as senhas (ficam no documento só dos líderes, cifrado).
 import {
   chaveDeAcesso,
+  chavesDaSala,
   ITERACOES_ACESSO,
+  nomesDeEntrada,
   normalizarNome,
   selarAcesso,
   type AcessoPessoa,
   type AcessoSala,
-  type MembroSala,
 } from "./acesso.ts";
+import { hex, utf8 } from "./b64.ts";
 import { chaveDoConvite, gerarConvite, visaoAgora } from "./acoes.ts";
 import { fecharCofre, ITERACOES_COFRE, novaCelula, type ChavePessoal } from "./celula.ts";
 import * as C from "./crypto.ts";
@@ -80,11 +82,34 @@ function membrosDaSala(m: Motor): Array<[string, Pessoa]> {
   return [...v.pessoas.entries()].filter(([, p]) => p.ativo && !CARGOS_COM_SENHA.has(p.cargo));
 }
 
-function assinaturaDaSala(m: Motor): string {
-  return membrosDaSala(m)
+/** Muda quando muda alguém da sala (nome, chave, entrou, saiu): aí os acessos por nome são refeitos. */
+async function assinaturaDaSala(m: Motor): Promise<string> {
+  const lista = membrosDaSala(m)
     .map(([id, p]) => `${id}:${p.chave?.x ?? ""}:${normalizarNome(p.nome)}`)
     .sort()
     .join("|");
+  return "v2:" + hex(await C.sha256(utf8(`${lista}#${validadeDe(m).expiraEm ?? ""}`))).slice(0, 32);
+}
+
+/** Acesso de um nome pela senha da sala (fica no documento dos líderes; os aparelhos de líder reenviam). */
+interface AcessoDoNome {
+  topico: string;
+  env: C.Cifrado;
+  /** quem entrou no acesso (para saber quando refazer) */
+  a: string;
+}
+
+const ehAcessoDoNome = (k: string) => k.startsWith("sn:") || k.startsWith("snv:");
+
+function acessosDosNomes(m: Motor): Map<string, AcessoDoNome> {
+  const out = new Map<string, AcessoDoNome>();
+  const lid = m.doc(m.t.lid) ?? {};
+  for (const k of Object.keys(lid)) {
+    if (!ehAcessoDoNome(k)) continue;
+    const v = valor<AcessoDoNome>(lid, k);
+    if (v && typeof v.topico === "string") out.set(k, v);
+  }
+  return out;
 }
 
 export async function definirSenhaDaSala(m: Motor, senha: string, iteracoes = ITERACOES_ACESSO): Promise<void> {
@@ -92,21 +117,69 @@ export async function definirSenhaDaSala(m: Motor, senha: string, iteracoes = IT
   fixarNomeDeEntrada(m);
   // Quem ainda não tem chave ganha uma agora (quem já tem não muda: o aparelho dela continua valendo).
   for (const [id, p] of membrosDaSala(m)) if (!p.chave) await gerarConvite(m, id);
-  const membros: Record<string, MembroSala> = {};
+  const celula = nomeDeEntrada(m);
+  const chaves = await chavesDaSala(celula, senha, iteracoes);
+  const base = { tipo: "sala" as const, token: m.celula.token, celula, t: Date.now(), ...validadeDe(m) };
+
+  // 1) acesso geral: só diz que a senha está certa (e deixa ver a célula sem ser membro)
+  const env = await selarAcesso(chaves.geral.chave, chaves.geral.topico, { ...base, membros: {} });
+  gravarRegistro(m, "sala", { nome: "", topico: chaves.geral.topico, env, senha, assinatura: await assinaturaDaSala(m), t: Date.now() });
+
+  // 2) um acesso por nome (completo e primeiro nome), cada um só com a chave de quem tem aquele nome
+  type Item = { id: string; nome: string; priv: JsonWebKey; x: string };
+  const membros: Item[] = [];
   for (const [id, p] of membrosDaSala(m)) {
     const priv = chaveDoConvite(m, id);
-    if (priv) membros[id] = { nome: p.nome, priv };
+    if (priv) membros.push({ id, nome: p.nome, priv, x: p.chave?.x ?? priv.x ?? "" });
   }
-  const celula = nomeDeEntrada(m);
-  const { topico, chave } = await chaveDeAcesso(celula, null, senha, iteracoes);
-  const dados: AcessoSala = { tipo: "sala", token: m.celula.token, celula, membros, t: Date.now(), ...validadeDe(m) };
-  const env = await selarAcesso(chave, topico, dados);
-  gravarRegistro(m, "sala", { nome: "", topico, env, senha, assinatura: assinaturaDaSala(m), t: Date.now() });
+  const completos = new Map<string, Item[]>();
+  const primeiros = new Map<string, Item[]>();
+  for (const x of membros) {
+    const n = nomesDeEntrada(x.nome);
+    if (n.completo) completos.set(n.completo, [...(completos.get(n.completo) ?? []), x]);
+    if (n.primeiro) primeiros.set(n.primeiro, [...(primeiros.get(n.primeiro) ?? []), x]);
+  }
+  // o nome completo tem preferência; o primeiro nome só vale quando ninguém tem ele como nome completo
+  const grupos = new Map(completos);
+  for (const [k, l] of primeiros) if (!grupos.has(k)) grupos.set(k, l);
+
+  const antes = acessosDosNomes(m);
+  const gravar: Record<string, AcessoDoNome | null> = {};
+  for (const [nome, l] of grupos) {
+    const chave = l.length === 1 ? `sn:${l[0].id}:${nome}` : `snv:${nome}`;
+    const lista = l
+      .map((x) => `${x.id}:${x.x}:${normalizarNome(x.nome)}`)
+      .sort()
+      .join("|");
+    const a = hex(await C.sha256(utf8(lista))).slice(0, 24);
+    const ca = await chaves.doNome(nome);
+    const atual = antes.get(chave);
+    antes.delete(chave);
+    if (atual && atual.topico === ca.topico && atual.a === a) continue;
+    const dados: AcessoSala =
+      l.length === 1 ? { ...base, membros: { [l[0].id]: { nome: l[0].nome, priv: l[0].priv } } } : { ...base, membros: {}, varios: true };
+    const envNome = await selarAcesso(ca.chave, ca.topico, dados);
+    gravar[chave] = { topico: ca.topico, env: envNome, a };
+    if (atual && atual.topico !== ca.topico) m.publicarRetido(atual.topico, "");
+    m.publicarRetido(ca.topico, JSON.stringify(envNome));
+  }
+  // nomes que não existem mais (pessoa saiu, mudou de nome, a senha mudou)
+  for (const [chave, r] of antes) {
+    gravar[chave] = null;
+    m.publicarRetido(r.topico, "");
+  }
+  if (Object.keys(gravar).length) m.escrever(m.t.lid, gravar);
 }
 
 export function tirarSenhaDaSala(m: Motor): void {
   soLider(m);
   gravarRegistro(m, "sala", null);
+  const gravar: Record<string, null> = {};
+  for (const [chave, r] of acessosDosNomes(m)) {
+    gravar[chave] = null;
+    m.publicarRetido(r.topico, "");
+  }
+  if (Object.keys(gravar).length) m.escrever(m.t.lid, gravar);
 }
 
 // ------------------------------------------------------------------ senha por pessoa
@@ -156,7 +229,7 @@ export async function manterAcessos(m: Motor, iteracoes = ITERACOES_ACESSO): Pro
   if (!m.lider) return 0;
   let n = 0;
   const sala = registroDe(m, "sala");
-  if (sala && sala.assinatura !== assinaturaDaSala(m)) {
+  if (sala && sala.assinatura !== (await assinaturaDaSala(m))) {
     await definirSenhaDaSala(m, sala.senha, iteracoes);
     n++;
   }

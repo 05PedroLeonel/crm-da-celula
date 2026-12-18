@@ -60,6 +60,39 @@ try {
   assert.equal((await entrar(nomeCelula, "Bia", "sala da soma", URLS, IT)).status, "sala-sem-nome", "núcleo não entra pela sala");
   log("ok: membro entra pela senha da sala");
 
+  // Dois membros com o mesmo primeiro nome: o primeiro nome não basta, o nome completo entra.
+  const ana1 = Acoes.novoId();
+  const ana2 = Acoes.novoId();
+  Acoes.salvarPessoa(lider, ana1, { nome: "Ana Lima", cargo: "membro" });
+  Acoes.salvarPessoa(lider, ana2, { nome: "Ana Rocha", cargo: "visitante" });
+  await manterAcessos(lider, IT);
+  await lider.publicarPendentes();
+  await new Promise((r) => setTimeout(r, 600));
+  assert.equal((await entrar(nomeCelula, "ana", "sala da soma", URLS, IT)).status, "sala-varios");
+  const ra = await entrar(nomeCelula, "Ana Rocha", "sala da soma", URLS, IT);
+  assert.ok(ra.status === "membro" && ra.pessoa === ana2 && Object.keys(ra.dados.membros).length === 1, "só a chave da própria pessoa");
+  assert.equal((await entrar(nomeCelula, "Karine Souza", "sala da soma", URLS, IT)).status, "membro");
+  log("ok: cada nome tem o seu acesso (nomes repetidos pedem o nome completo)");
+
+  // Sala de antes (uma mensagem só com todos os membros) continua entrando.
+  {
+    const { chaveDeAcesso, selarAcesso } = await import("../src/lib/acesso.ts");
+    const velha = await chaveDeAcesso("Celula Antiga Teste", null, "senha antiga", IT);
+    const env = await selarAcesso(velha.chave, velha.topico, {
+      tipo: "sala",
+      token: lider.celula.token,
+      celula: "Celula Antiga Teste",
+      membros: { [karine]: { nome: "Karine Souza", priv: Acoes.chaveDoConvite(lider, karine) as JsonWebKey } },
+      t: Date.now(),
+    });
+    lider.publicarRetido(velha.topico, JSON.stringify(env));
+    topicos.add(velha.topico);
+    await new Promise((r) => setTimeout(r, 500));
+    const rv = await entrar("Celula Antiga Teste", "Karine", "senha antiga", URLS, IT);
+    assert.ok(rv.status === "membro" && rv.pessoa === karine, "sala antiga");
+  }
+  log("ok: sala no formato antigo ainda funciona");
+
   // Bia ganha senha própria (sem as chaves dos líderes).
   await definirSenhaDaPessoa(lider, bia, "senha da bia", IT);
   const rb = await entrar(nomeCelula, "bia", "senha da bia", URLS, IT);

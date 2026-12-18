@@ -139,6 +139,9 @@ npm run build
 - Teste de ponta a ponta pelos relays: `node tests/rede.integracao.ts`, `node tests/acesso.integracao.ts` e
   `node tests/cadastro.integracao.ts` (com brokers locais:
   `RELAYS=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt node tests/cadastro.integracao.ts`).
+- Teste de carga com 200 pessoas (só brokers locais): `RELAYS=... node tests/carga.integracao.ts`. Para caber muita
+  gente, o que é de uma pessoa só fica num documento dela (`pe/<id>` e, só líderes, `lm/<id>`), e a senha da sala
+  tem um acesso por nome (cada um leva só a chave daquela pessoa).
 - Em localhost dá para usar relays locais: `?relay=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt`.
 - Criar uma célula: `node scripts/criar-celula.ts "Nome" pessoas.json`, com as senhas de líder na entrada padrão (uma
   por linha). Grava a gênese em `public/celulas/<id>.json` e mostra o link. O link é a chave da célula: não vai

@@ -31,24 +31,54 @@ export function normalizarNome(s: string, prefixo = ""): string {
 export const normalizarCelula = (s: string) => normalizarNome(s, "celula");
 export const senhaValida = (s: string) => normalizarSenha(s).length >= MIN_SENHA;
 
-/** quem = null: senha da sala (membros). */
-export async function chaveDeAcesso(
-  celula: string,
-  quem: string | null,
-  senha: string,
-  iteracoes = ITERACOES_ACESSO,
-): Promise<{ topico: string; chave: CryptoKey }> {
+async function bitsDeAcesso(celula: string, quem: string | null, senha: string, iteracoes: number): Promise<Bytes> {
   const base = await crypto.subtle.importKey("raw", utf8(normalizarSenha(senha)), "PBKDF2", false, ["deriveBits"]);
   const rotulo = quem === null ? "#sala" : normalizarNome(quem);
-  const bits = new Uint8Array(
+  return new Uint8Array(
     await crypto.subtle.deriveBits(
       { name: "PBKDF2", hash: "SHA-256", salt: utf8(`${NS}|acesso|${normalizarCelula(celula)}|${rotulo}`), iterations: iteracoes },
       base,
       256,
     ),
   ) as Bytes;
+}
+
+export interface ChaveAcesso {
+  topico: string;
+  chave: CryptoKey;
+}
+
+async function acessoDosBits(bits: Bytes): Promise<ChaveAcesso> {
   const id = hex(await C.sha256(juntar(bits, utf8("|topico")))).slice(0, 32);
   return { topico: `${NS}/acesso/${id}`, chave: await C.hkdfAes(bits, utf8(id), "acesso") };
+}
+
+/** quem = null: senha da sala (membros). */
+export async function chaveDeAcesso(celula: string, quem: string | null, senha: string, iteracoes = ITERACOES_ACESSO): Promise<ChaveAcesso> {
+  return acessoDosBits(await bitsDeAcesso(celula, quem, senha, iteracoes));
+}
+
+/**
+ * Senha da sala: um acesso "geral" (diz que a senha está certa) e um acesso para cada nome, tirado do
+ * mesmo segredo sem precisar refazer o PBKDF2. Assim cada mensagem leva só a chave de quem tem aquele
+ * nome, e a sala aguenta muita gente (uma mensagem só com todos passaria do limite dos relays).
+ */
+export interface ChavesDaSala {
+  geral: ChaveAcesso;
+  doNome(nome: string): Promise<ChaveAcesso>;
+}
+
+export async function chavesDaSala(celula: string, senha: string, iteracoes = ITERACOES_ACESSO): Promise<ChavesDaSala> {
+  const bits = await bitsDeAcesso(celula, null, senha, iteracoes);
+  return {
+    geral: await acessoDosBits(bits),
+    doNome: async (nome) => acessoDosBits(await C.sha256(juntar(bits, utf8(`|nome|${normalizarNome(nome)}`)))),
+  };
+}
+
+/** Os nomes com que se entra pela senha da sala: o nome completo e o primeiro nome. */
+export function nomesDeEntrada(nome: string): { completo: string; primeiro: string } {
+  return { completo: normalizarNome(nome), primeiro: normalizarNome(nome.trim().split(/\s+/)[0] ?? "") };
 }
 
 export interface MembroSala {
@@ -60,8 +90,10 @@ export interface AcessoSala {
   tipo: "sala";
   token: string;
   celula: string;
-  /** id da pessoa -> nome e chave (só membros e visitantes) */
+  /** id da pessoa -> nome e chave (só membros e visitantes). No acesso geral fica vazio: cada nome tem o seu. */
   membros: Record<string, MembroSala>;
+  /** acesso de um nome que mais de um membro usa (sem chaves: a pessoa precisa escrever o nome completo) */
+  varios?: boolean;
   t: number;
   /** gestão temporária (criada com a senha geral): quando vence */
   expiraEm?: number;
@@ -105,7 +137,8 @@ export async function abrirAcesso(chave: CryptoKey, topico: string, env: unknown
       for (const [id, m] of Object.entries((d as AcessoSala).membros ?? {})) {
         if (m && typeof m.nome === "string" && m.priv?.d && m.priv.x && m.priv.y) membros[id] = { nome: m.nome, priv: m.priv };
       }
-      return { tipo: "sala", token: d.token, celula: String(d.celula ?? ""), membros, t: Number(d.t) || 0, ...validade };
+      const varios = (d as AcessoSala).varios === true ? { varios: true } : {};
+      return { tipo: "sala", token: d.token, celula: String(d.celula ?? ""), membros, t: Number(d.t) || 0, ...varios, ...validade };
     }
     if (d.tipo === "pessoa") {
       const p = d as AcessoPessoa;
@@ -188,18 +221,21 @@ export type ResultadoEntrar =
   | { status: "sem-conexao" };
 
 /** Qual membro da sala tem esse nome (nome completo, ou só o primeiro nome quando ele é único). */
-function membroPeloNome(sala: AcessoSala, nome: string): { status: "um"; id: string; priv: JsonWebKey } | { status: "nenhum" | "varios" } {
+export function membroPeloNome(
+  membros: Record<string, MembroSala>,
+  nome: string,
+): { status: "um"; id: string; priv: JsonWebKey } | { status: "nenhum" | "varios" } {
   const alvo = normalizarNome(nome);
-  const lista = Object.entries(sala.membros);
-  let achados = lista.filter(([, m]) => normalizarNome(m.nome) === alvo);
-  if (!achados.length) achados = lista.filter(([, m]) => normalizarNome(m.nome.trim().split(/\s+/)[0] ?? "") === alvo);
+  const lista = Object.entries(membros);
+  let achados = lista.filter(([, m]) => nomesDeEntrada(m.nome).completo === alvo);
+  if (!achados.length) achados = lista.filter(([, m]) => nomesDeEntrada(m.nome).primeiro === alvo);
   if (achados.length === 1) return { status: "um", id: achados[0][0], priv: achados[0][1].priv };
   return { status: achados.length ? "varios" : "nenhum" };
 }
 
 /**
  * Tenta as duas portas ao mesmo tempo: a senha pessoal (célula + nome + senha) e a senha da sala
- * (célula + senha, e o nome escolhe o membro). Responde assim que uma delas acha a pessoa.
+ * (célula + senha; o nome acha o acesso daquele membro). Responde assim que uma delas acha a pessoa.
  */
 export async function entrar(
   celula: string,
@@ -208,32 +244,38 @@ export async function entrar(
   urls: string[] = RELAYS_PADRAO,
   iteracoes = ITERACOES_ACESSO,
 ): Promise<ResultadoEntrar> {
-  const [pessoal, sala] = await Promise.all([
-    chaveDeAcesso(celula, nome, senha, iteracoes),
-    chaveDeAcesso(celula, null, senha, iteracoes),
-  ]);
+  const [pessoal, sala] = await Promise.all([chaveDeAcesso(celula, nome, senha, iteracoes), chavesDaSala(celula, senha, iteracoes)]);
+  const doNome = await sala.doNome(nome);
   const pp = buscarAcesso(pessoal.topico, pessoal.chave, urls);
-  const ps = buscarAcesso(sala.topico, sala.chave, urls);
-  const pela = (rp: ResultadoBusca | null, rs: ResultadoBusca | null): ResultadoEntrar | null => {
+  const ps = buscarAcesso(sala.geral.topico, sala.geral.chave, urls);
+  const pn = buscarAcesso(doNome.topico, doNome.chave, urls);
+  const pela = (rp: ResultadoBusca | null, rs: ResultadoBusca | null, rn: ResultadoBusca | null): ResultadoEntrar | null => {
     if (rp?.status === "achou" && rp.dados.tipo === "pessoa") return { status: "pessoa", dados: rp.dados };
-    if (rs?.status === "achou" && rs.dados.tipo === "sala") {
-      const m = membroPeloNome(rs.dados, nome);
-      if (m.status === "um") return { status: "membro", dados: rs.dados, pessoa: m.id, priv: m.priv };
-      if (!rp) return null; // ainda pode ser a senha pessoal: espera a outra porta
-      return { status: m.status === "varios" ? "sala-varios" : "sala-sem-nome", dados: rs.dados };
+    // o acesso do nome (salas novas) ou a lista inteira no acesso geral (salas de antes)
+    const lista = rn?.status === "achou" && rn.dados.tipo === "sala" ? rn.dados : rs?.status === "achou" && rs.dados.tipo === "sala" ? rs.dados : null;
+    if (lista) {
+      const m = lista.varios ? ({ status: "varios" } as const) : membroPeloNome(lista.membros, nome);
+      if (m.status === "um") return { status: "membro", dados: lista, pessoa: m.id, priv: m.priv };
     }
-    if (!rp || !rs) return null;
-    if (rp.status === "expirou" || rs.status === "expirou") return { status: "expirou" };
-    if (rp.status === "sem-conexao" && rs.status === "sem-conexao") return { status: "sem-conexao" };
+    if (!rp || !rs || !rn) return null; // ainda pode ser a senha pessoal ou o acesso do nome: espera
+    const geral = rn.status === "achou" && rn.dados.tipo === "sala" ? rn.dados : rs.status === "achou" && rs.dados.tipo === "sala" ? rs.dados : null;
+    if (geral) {
+      const varios = geral.varios || (Object.keys(geral.membros).length > 0 && membroPeloNome(geral.membros, nome).status === "varios");
+      return { status: varios ? "sala-varios" : "sala-sem-nome", dados: geral };
+    }
+    const todos = [rp, rs, rn];
+    if (todos.some((r) => r.status === "expirou")) return { status: "expirou" };
+    if (todos.every((r) => r.status === "sem-conexao")) return { status: "sem-conexao" };
     return { status: "nao-achou" };
   };
   return new Promise((resolve) => {
     let rp: ResultadoBusca | null = null;
     let rs: ResultadoBusca | null = null;
+    let rn: ResultadoBusca | null = null;
     let feito = false;
     const ver = () => {
       if (feito) return;
-      const r = pela(rp, rs);
+      const r = pela(rp, rs, rn);
       if (r) {
         feito = true;
         resolve(r);
@@ -245,6 +287,10 @@ export async function entrar(
     });
     void ps.then((r) => {
       rs = r;
+      ver();
+    });
+    void pn.then((r) => {
+      rn = r;
       ver();
     });
   });
