@@ -99,7 +99,7 @@ function MeninosEMeninas() {
             <p className="dica">
               {conta("meninos")} meninos · {conta("meninas")} meninas{semLado ? ` · ${semLado} sem lado` : ""}
             </p>
-            <Botao onClick={() => setSeparando(true)}>{semLado ? "Dizer quem é menino ou menina" : "Trocar o lado de alguém"}</Botao>
+            <Botao onClick={() => setSeparando(true)}>{semLado ? "Dizer quem é homem ou mulher" : "Trocar o lado de alguém"}</Botao>
           </>
         )}
       </Cartao>

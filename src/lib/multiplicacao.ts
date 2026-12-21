@@ -546,7 +546,7 @@ export function pendenciasDaMultiplicacao(v: Visao, meu: Grupo | null, filtro: F
   const ladoMeu: Lado = v.separarGrupos ? (meu ?? "todos") : "todos";
   if (v.separarGrupos) {
     const semLado = [...v.pessoas.entries()].filter(([, p]) => p.ativo && !grupoValido(p.grupo)).length;
-    if (semLado) out.push({ id: "sem-lado", texto: `${semLado} ${semLado === 1 ? "pessoa está" : "pessoas estão"} sem lado (menino ou menina)`, ir: "folha:separar" });
+    if (semLado) out.push({ id: "sem-lado", texto: `${semLado} ${semLado === 1 ? "pessoa está" : "pessoas estão"} sem lado (homem ou mulher)`, ir: "folha:separar" });
   }
   const ultima = semanasPassadas(v, hoje)[0];
   if (ultima && (!v.separarGrupos || meu)) {

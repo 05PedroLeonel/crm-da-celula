@@ -160,8 +160,8 @@ export type Grupo = "meninos" | "meninas";
 /** De quem é a presença e o planejamento: meninos, meninas ou "todos" (sem separar, ou pessoa ainda sem lado). */
 export type Lado = Grupo | "todos";
 export const GRUPOS: ReadonlyArray<{ id: Grupo; nome: string; um: string; dos: string; lideranca: string }> = [
-  { id: "meninos", nome: "Meninos", um: "Menino", dos: "dos meninos", lideranca: "a liderança dos meninos" },
-  { id: "meninas", nome: "Meninas", um: "Menina", dos: "das meninas", lideranca: "a liderança das meninas" },
+  { id: "meninos", nome: "Meninos", um: "Homem", dos: "dos meninos", lideranca: "a liderança dos meninos" },
+  { id: "meninas", nome: "Meninas", um: "Mulher", dos: "das meninas", lideranca: "a liderança das meninas" },
 ];
 export const LADOS: readonly Lado[] = ["meninos", "meninas", "todos"];
 export const grupoValido = (g: unknown): g is Grupo => g === "meninos" || g === "meninas";

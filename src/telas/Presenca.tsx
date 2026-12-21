@@ -126,7 +126,7 @@ export function Presenca({ sid }: { sid?: string }) {
                 <>
                   Qualquer líder marca.{" "}
                   <button type="button" className="link-botao" onClick={() => setSeparando(true)}>
-                    Dizer quem é menino ou menina
+                    Dizer quem é homem ou mulher
                   </button>
                 </>
               ) : !pode ? (

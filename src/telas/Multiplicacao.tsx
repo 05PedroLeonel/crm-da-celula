@@ -420,7 +420,7 @@ function LinhaPessoa({ id, mostrarLado, hoje, extra }: { id: string; mostrarLado
           </div>
           <div className="dica">
             {[
-              mostrarLado && lado !== "todos" ? (lado === "meninos" ? "Menino" : "Menina") : mostrarLado ? "Sem lado" : "",
+              mostrarLado && lado !== "todos" ? (GRUPOS.find((g) => g.id === lado)?.um ?? "") : mostrarLado ? "Sem lado" : "",
               p.cargo === "visitante" ? "Visitante" : nomeCargo(p.cargo),
               fr.de ? `veio ${fr.veio} de ${fr.de}` : "sem presença ainda",
               `${feitos} de ${TRILHA.length} cursos`,
@@ -833,7 +833,7 @@ function FolhaDivisao({ filtro, fechar, abrirPotencial }: { filtro: Filtro; fech
             {(div.length > 1 || semLado) && <h3 className="divisao-lado-titulo">{semLado ? "Ainda sem lado" : nomeLado(d.lado)}</h3>}
             {semLado ? (
               <p className="dica">
-                {nomes(pessoas)}: diga se é menino ou menina para entrar na divisão de um dos lados.
+                {nomes(pessoas)}: diga se é homem ou mulher para entrar na divisão de um dos lados.
               </p>
             ) : (
               <>

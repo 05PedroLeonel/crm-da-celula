@@ -164,7 +164,7 @@ inicial dos líderes também lista as 5, com o que falta em cada uma.
   batismo, cursos, função e presença; o líder confirma) —, batismo (na Central, em outra igreja ou ainda não), os
   cursos da igreja (Grande Corrida e Encontro com Deus, que levam ao batismo, e Mova níveis 1, 2 e 3), o potencial
   (futuro LT ou anfitrião) e se a pessoa fica ou vai com a célula nova.
-- **QR Code**: quem chega diz se é menino ou menina e se é batizado (na Central, em outra igreja ou ainda não); o
+- **QR Code**: quem chega diz se é homem ou mulher e se é batizado (na Central, em outra igreja ou ainda não); o
   batismo vai direto para a caminhada.
 - Dados: `lp/<semana>` guarda a marca de cada pessoa (`pr:<id>`) e o que cada lado anota (`l:<lado>`: visitantes,
   observações, presença de Deus); a caminhada fica no documento de cada pessoa (`lm/<id>`, chave `cam:<id>`) e a

@@ -255,8 +255,8 @@ function FormularioDeCadastro({
           />
           <div className={`campo${tentou && erros.has("grupo") ? " campo-com-erro" : ""}`}>
             <span className="campo-rotulo">{modo === "a-mao" ? "É" : "Você é"}</span>
-            <Opcoes rotulo="Menino ou menina" valor={f.grupo} mudar={(grupo) => setF((a) => ({ ...a, grupo }))} opcoes={GRUPOS.map((g) => ({ valor: g.id, nome: g.um }))} largo />
-            {tentou && erros.has("grupo") && <span className="campo-erro">Escolha menino ou menina.</span>}
+            <Opcoes rotulo="Homem ou mulher" valor={f.grupo} mudar={(grupo) => setF((a) => ({ ...a, grupo }))} opcoes={GRUPOS.map((g) => ({ valor: g.id, nome: g.um }))} largo />
+            {tentou && erros.has("grupo") && <span className="campo-erro">Escolha homem ou mulher.</span>}
           </div>
           <div className={`campo${tentou && erros.has("batismo") ? " campo-com-erro" : ""}`}>
             <span className="campo-rotulo">{modo === "a-mao" ? "É batizado(a) nas águas?" : "Você é batizado(a) nas águas?"}</span>
@@ -274,7 +274,7 @@ function FormularioDeCadastro({
               ? "O e-mail e a data de nascimento ficam só com os líderes, para o cadastro no célula.in."
               : "O e-mail e a data de nascimento vão só para os líderes, para o cadastro no célula.in. O celular vira o seu WhatsApp na célula."}
           </p>
-          {tentou && erros.size > 0 && <p className="erro">Falta preencher: {[...erros].map((x) => ({ nome: "nome", celular: "celular", email: "e-mail", nascimento: "nascimento", grupo: "menino ou menina", batismo: "batismo" })[x]).join(", ")}.</p>}
+          {tentou && erros.size > 0 && <p className="erro">Falta preencher: {[...erros].map((x) => ({ nome: "nome", celular: "celular", email: "e-mail", nascimento: "nascimento", grupo: "homem ou mulher", batismo: "batismo" })[x]).join(", ")}.</p>}
           <Botao submit tipo="primario" largo icone={Check} desativado={enviando || !pronto}>
             {!pronto ? "Carregando a célula…" : enviando ? "Enviando…" : rotulo}
           </Botao>
@@ -671,7 +671,7 @@ export function DadosDoCadastro({ id, c, comNome = true }: { id: string; c: Cada
       <Dado rotulo="E-mail" valor={c.email} />
       <Dado rotulo="Nascimento" valor={`${dataBR(c.nascimento)}${anos !== null ? ` · ${anos} anos` : ""}`} />
       {c.batismo && <Dado rotulo="Batismo" valor={BATISMOS.find((b) => b.id === c.batismo)?.nome ?? ""} />}
-      {c.grupo && <Dado rotulo="Lado" valor={c.grupo === "meninos" ? "Menino" : "Menina"} />}
+      {c.grupo && <Dado rotulo="Sexo" valor={GRUPOS.find((g) => g.id === c.grupo)?.um ?? ""} />}
       {c.convidou && <Dado rotulo="Convidou" valor={c.convidou} />}
       <div className="botoes-mini cad-acoes">
         <BotaoCopiar pequeno texto={textoDoCadastro(c)} rotulo="Copiar tudo" />

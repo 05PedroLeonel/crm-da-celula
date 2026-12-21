@@ -244,7 +244,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
           {etapa && (
             <span className="botoes-mini">
               <TagEtapa etapa={etapa.etapa} sugerida={etapa.sugerida} />
-              {v.separarGrupos && <Tag cor={lado === "todos" ? "amarela" : "neutra"}>{lado === "meninos" ? "Menino" : lado === "meninas" ? "Menina" : "Sem lado"}</Tag>}
+              {v.separarGrupos && <Tag cor={lado === "todos" ? "amarela" : "neutra"}>{lado === "todos" ? "Sem lado" : GRUPOS.find((g) => g.id === lado)?.um}</Tag>}
             </span>
           )}
           {p.obs && <span className="texto-quebra dica">{p.obs}</span>}
