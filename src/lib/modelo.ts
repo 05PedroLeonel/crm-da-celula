@@ -46,6 +46,8 @@ export interface Pessoa {
   /** "MM-DD" */
   aniv: string;
   cargo: Cargo;
+  /** meninos ou meninas: quem cuida da presença e do planejamento dela ("" = ainda sem lado) */
+  grupo?: Grupo | "";
   /** chave pública do convite (null = ainda sem convite) */
   chave: JsonWebKey | null;
   discipulador: string | null;
@@ -134,10 +136,128 @@ export interface Aula {
   ordem: number;
 }
 
-export interface Presenca {
-  presentes: string[];
+// ------------------------------------------------------------------ meninos e meninas
+
+export type Grupo = "meninos" | "meninas";
+/** De quem é a presença e o planejamento: meninos, meninas ou "todos" (sem separar, ou pessoa ainda sem lado). */
+export type Lado = Grupo | "todos";
+export const GRUPOS: ReadonlyArray<{ id: Grupo; nome: string; um: string; dos: string; lideranca: string }> = [
+  { id: "meninos", nome: "Meninos", um: "Menino", dos: "dos meninos", lideranca: "a liderança dos meninos" },
+  { id: "meninas", nome: "Meninas", um: "Menina", dos: "das meninas", lideranca: "a liderança das meninas" },
+];
+export const LADOS: readonly Lado[] = ["meninos", "meninas", "todos"];
+export const grupoValido = (g: unknown): g is Grupo => g === "meninos" || g === "meninas";
+/** "dos meninos", "das meninas" ou "da célula" */
+export const dosLado = (l: Lado) => GRUPOS.find((g) => g.id === l)?.dos ?? "da célula";
+export const nomeLado = (l: Lado) => (l === "todos" ? "Célula toda" : (GRUPOS.find((g) => g.id === l)?.nome ?? l));
+
+// ------------------------------------------------------------------ caminhada de cada pessoa (só líderes)
+
+/** Etapa da pessoa no caminho da célula (não é cargo: cargo é visitante, membro, núcleo...). */
+export type Etapa = "ganhar" | "consolidar" | "servir" | "enviar";
+export const ETAPAS: ReadonlyArray<{ id: Etapa; nome: string; texto: string }> = [
+  { id: "ganhar", nome: "Ganhar", texto: "Conhecendo Jesus e a célula" },
+  { id: "consolidar", nome: "Consolidar", texto: "Firmando a fé e criando raiz na célula" },
+  { id: "servir", nome: "Servir", texto: "Serve numa função e cresce no Mova" },
+  { id: "enviar", nome: "Enviar", texto: "Pronto para ser enviado: liderar ou abrir a casa" },
+];
+export const etapaValida = (e: unknown): e is Etapa => ETAPAS.some((x) => x.id === e);
+
+export type Batismo = "central" | "outra" | "nao";
+export const BATISMOS: ReadonlyArray<{ id: Batismo; nome: string; opcao: string; curto: string }> = [
+  { id: "central", nome: "Sim, na Central", opcao: "Na Central", curto: "Batizado na Central" },
+  { id: "outra", nome: "Sim, em outra igreja", opcao: "Outra igreja", curto: "Batizado em outra igreja" },
+  { id: "nao", nome: "Ainda não", opcao: "Ainda não", curto: "Ainda não batizado" },
+];
+export const batismoValido = (b: unknown): b is Batismo => b === "central" || b === "outra" || b === "nao";
+export const batizado = (b: Batismo | "") => b === "central" || b === "outra";
+
+export type CursoTrilha = "gc" | "encontro" | "mova1" | "mova2" | "mova3";
+/** Os cursos da igreja, na ordem do caminho. Grande Corrida e Encontro com Deus levam ao batismo. */
+export const TRILHA: ReadonlyArray<{ id: CursoTrilha; nome: string; texto: string; batismo?: boolean }> = [
+  { id: "gc", nome: "Grande Corrida", texto: "Para quem vai se batizar", batismo: true },
+  { id: "encontro", nome: "Encontro com Deus", texto: "Também é preciso para batizar", batismo: true },
+  { id: "mova1", nome: "Mova nível 1", texto: "Para consolidar" },
+  { id: "mova2", nome: "Mova nível 2", texto: "Para preparar" },
+  { id: "mova3", nome: "Mova nível 3", texto: "Cursos a mais para edificação" },
+];
+export type StatusCurso = "" | "fazendo" | "feito";
+
+export interface Caminhada {
+  /** "" = o líder ainda não confirmou (vale a sugerida) */
+  etapa: Etapa | "";
+  /** "" = ainda não sabemos */
+  batismo: Batismo | "";
+  cursos: Partial<Record<CursoTrilha, StatusCurso>>;
+  /** na multiplicação: fica nesta célula ou vai com a nova */
+  destino: "" | "fica" | "vai";
+}
+
+export function caminhadaDe(x: unknown): Caminhada {
+  const c = x && typeof x === "object" ? (x as Partial<Caminhada>) : {};
+  const cursos: Caminhada["cursos"] = {};
+  if (c.cursos && typeof c.cursos === "object")
+    for (const t of TRILHA) {
+      const st = (c.cursos as Record<string, unknown>)[t.id];
+      if (st === "fazendo" || st === "feito") cursos[t.id] = st;
+    }
+  return {
+    etapa: etapaValida(c.etapa) ? c.etapa : "",
+    batismo: batismoValido(c.batismo) ? c.batismo : "",
+    cursos,
+    destino: c.destino === "fica" || c.destino === "vai" ? c.destino : "",
+  };
+}
+
+// ------------------------------------------------------------------ presença (só líderes)
+
+/** A presença de Deus foi nítida na célula? */
+export type Deus = "sim" | "parcial" | "nao";
+export const DEUS: ReadonlyArray<{ id: Deus; nome: string }> = [
+  { id: "sim", nome: "Sim, nítida" },
+  { id: "parcial", nome: "Em parte" },
+  { id: "nao", nome: "Não" },
+];
+export const deusValido = (d: unknown): d is Deus => d === "sim" || d === "parcial" || d === "nao";
+
+/** O que cada lado anota na presença da semana. */
+export interface LadoPresenca {
   visitantes: string;
   obs: string;
+  deus: Deus | "";
+  /** a liderança deste lado salvou a presença (responder só a presença de Deus não conta) */
+  marcada: boolean;
+}
+
+export interface Presenca {
+  presentes: string[];
+  /** visitantes e observações de todos os lados juntos */
+  visitantes: string;
+  obs: string;
+  lados: Record<Lado, LadoPresenca>;
+  /** presença marcada no formato antigo (uma lista só): vale para a célula toda */
+  antiga: boolean;
+}
+
+// ------------------------------------------------------------------ multiplicação (só líderes)
+
+export type StatusAnfitriao = "" | "conversando" | "confirmado";
+export interface Anfitriao {
+  /** pessoa da célula (ou null, se é alguém de fora) */
+  pessoa: string | null;
+  /** nome de quem abre a casa (quando não é da lista) */
+  nome: string;
+  endereco: string;
+  status: StatusAnfitriao;
+}
+
+export interface Multiplicacao {
+  /** "AAAA-MM-DD" ou "" (a mesma para a célula toda) */
+  data: string;
+  /** um para a célula toda */
+  anfitriao: Anfitriao;
+  /** quantas pessoas cada lado quer ter para multiplicar (0 = ainda não definiu) */
+  metas: Record<Lado, number>;
 }
 
 export interface Avaliacao {
@@ -319,6 +439,7 @@ function preencherSo(atual: Momento, novo: unknown): Momento {
 }
 
 export interface Fontes {
+  /** configuração (inclui "separar": separar meninos e meninas, padrão sim) */
   cfg?: Doc;
   org?: Doc;
   cal?: Doc;
@@ -358,6 +479,12 @@ export interface Visao {
   semana(id: string): SemanaVista;
   presenca(id: string): Presenca;
   avaliacao(id: string): Avaliacao;
+  /** etapa, batismo, cursos e destino de uma pessoa (só líderes) */
+  caminhada(id: string): Caminhada;
+  /** data, anfitrião e metas da multiplicação (só líderes) */
+  multiplicacao: Multiplicacao;
+  /** presença e planejamento separados entre meninos e meninas */
+  separarGrupos: boolean;
   /** notas de discipulado de uma pessoa (cifradas) */
   notas(autor: string): Map<string, NotaCifrada & { discipulo: string; id: string }>;
   ideiasEscondidas: Set<string>;
@@ -374,6 +501,7 @@ const PESSOA_VAZIA: Pessoa = {
   whats: "",
   aniv: "",
   cargo: "membro",
+  grupo: "",
   chave: null,
   discipulador: null,
   ativo: true,
@@ -385,7 +513,7 @@ export function pessoaDe(x: unknown): Pessoa | null {
   if (!x || typeof x !== "object") return null;
   const p = x as Partial<Pessoa>;
   if (typeof p.nome !== "string" || !p.nome.trim()) return null;
-  return { ...PESSOA_VAZIA, ...p, nome: p.nome } as Pessoa;
+  return { ...PESSOA_VAZIA, ...p, nome: p.nome, grupo: grupoValido(p.grupo) ? p.grupo : "" } as Pessoa;
 }
 
 export function montarVisao(f: Fontes): Visao {
@@ -650,10 +778,65 @@ export function montarVisao(f: Fontes): Visao {
     return { id, cab, momentos, funcoes: funcoesSem, autores, consolidada: !!indice.get(id)?.consolidada };
   }
 
+  // Presença da semana: cada pessoa tem a marca dela ("pr:<id>") e cada lado anota visitantes, observações e a
+  // presença de Deus ("l:<lado>"). Semanas de antes guardavam uma lista só ("p"), que vale para todo mundo.
+  const presencasLidas = new Map<string, Presenca>();
   function presenca(id: string): Presenca {
-    const v = valor<Presenca>(f.presencas.get(id), "p");
-    return { presentes: [], visitantes: "", obs: "", ...(v ?? {}) };
+    const pronta = presencasLidas.get(id);
+    if (pronta) return pronta;
+    const doc = f.presencas.get(id);
+    const velhaE = doc?.p;
+    const velha = velhaE && velhaE[2] && typeof velhaE[2] === "object" ? (velhaE[2] as Record<string, unknown>) : null;
+    const presentes = new Set<string>(Array.isArray(velha?.presentes) ? (velha.presentes as unknown[]).filter((x): x is string => typeof x === "string") : []);
+    if (doc)
+      for (const k of Object.keys(doc)) {
+        if (!k.startsWith("pr:")) continue;
+        if (velhaE && velha && !maisNova(doc[k], velhaE)) continue; // a lista antiga é mais nova: ela vale
+        if (doc[k][2] === true) presentes.add(k.slice(3));
+        else presentes.delete(k.slice(3));
+      }
+    const texto = (x: unknown) => (typeof x === "string" ? x.slice(0, 2000) : "");
+    const lados = {} as Record<Lado, LadoPresenca>;
+    for (const l of LADOS) {
+      const x = valor<Record<string, unknown>>(doc, `l:${l}`);
+      lados[l] = { visitantes: texto(x?.visitantes), obs: texto(x?.obs), deus: deusValido(x?.deus) ? x.deus : "", marcada: x?.marcada === true };
+    }
+    if (velha) {
+      if (!lados.todos.visitantes) lados.todos.visitantes = texto(velha.visitantes);
+      if (!lados.todos.obs) lados.todos.obs = texto(velha.obs);
+    }
+    const juntar = (k: "visitantes" | "obs") =>
+      LADOS.map((l) => lados[l][k].trim())
+        .filter(Boolean)
+        .join(" · ");
+    const out: Presenca = { presentes: [...presentes], visitantes: juntar("visitantes"), obs: juntar("obs"), lados, antiga: !!velha };
+    presencasLidas.set(id, out);
+    return out;
   }
+
+  function caminhada(id: string): Caminhada {
+    return caminhadaDe(valor(f.lid, `cam:${id}`));
+  }
+
+  const anf = valor<Partial<Anfitriao>>(f.lid, "mult:anfitriao");
+  const multiplicacao: Multiplicacao = {
+    data: (() => {
+      const d = valor<string>(f.lid, "mult:data");
+      return typeof d === "string" && dataValida(d) ? d : "";
+    })(),
+    anfitriao: {
+      pessoa: typeof anf?.pessoa === "string" && pessoas.has(anf.pessoa) ? anf.pessoa : null,
+      nome: typeof anf?.nome === "string" ? anf.nome.slice(0, 80) : "",
+      endereco: typeof anf?.endereco === "string" ? anf.endereco.slice(0, 200) : "",
+      status: anf?.status === "conversando" || anf?.status === "confirmado" ? anf.status : "",
+    },
+    metas: Object.fromEntries(
+      LADOS.map((l) => {
+        const n = Number(valor(f.lid, `mult:meta:${l}`));
+        return [l, Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 999) : 0];
+      }),
+    ) as Record<Lado, number>,
+  };
 
   function avaliacao(id: string): Avaliacao {
     const v = valor<Avaliacao>(f.lid, `av:${id}`);
@@ -690,6 +873,9 @@ export function montarVisao(f: Fontes): Visao {
     semana,
     presenca,
     avaliacao,
+    caminhada,
+    multiplicacao,
+    separarGrupos: valor<boolean>(f.cfg, "separar") !== false,
     notas,
     ideiasEscondidas,
     perfis,

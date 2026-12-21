@@ -32,6 +32,7 @@ export type TabelaId =
   | "palavras"
   | "cursos"
   | "presenca"
+  | "multiplicacao"
   | "lideranca"
   | "cadastros"
   | "convites"
@@ -202,7 +203,22 @@ export const TABELAS: TabelaDef[] = [
       { id: "remover", nome: "Apagar curso ou aula", niveis: SDN, dele: "Só os que ele criou" },
     ],
   },
-  { id: "presenca", nome: "Presença e faltas", grupo: "Só líderes", descricao: "Quem foi em cada semana.", acoes: [ver()], fixa: SO_LIDERES },
+  {
+    id: "presenca",
+    nome: "Presença e faltas",
+    grupo: "Só líderes",
+    descricao: "Quem foi em cada semana e se a presença de Deus foi nítida. Cada lado (meninos e meninas) marca a sua.",
+    acoes: [ver()],
+    fixa: SO_LIDERES,
+  },
+  {
+    id: "multiplicacao",
+    nome: "Multiplicação",
+    grupo: "Só líderes",
+    descricao: "As 5 submetas, a etapa e os cursos de cada pessoa e o planejamento da célula nova.",
+    acoes: [ver()],
+    fixa: SO_LIDERES,
+  },
   {
     id: "lideranca",
     nome: "Liderança",

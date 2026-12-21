@@ -7,12 +7,18 @@ import * as C from "./crypto.ts";
 import { valor } from "./doc.ts";
 import { montarAcesso, regrasParaGravar, type Acao, type Acesso, type Dono, type Papel, type Regras, type TabelaId } from "./acessos.ts";
 import {
+  caminhadaDe,
   hojeISO,
   momentosDoPadrao,
   montarVisao,
   somarDias,
+  type Anfitriao,
   type Avaliacao,
   type Aula,
+  type Caminhada,
+  type Deus,
+  type Grupo,
+  type Lado,
   type CabSemana,
   type Curso,
   type Evento,
@@ -23,7 +29,6 @@ import {
   type Padrao,
   type Palavra,
   type Pessoa,
-  type Presenca,
   type Visao,
 } from "./modelo.ts";
 import type { Motor } from "./motor.ts";
@@ -168,7 +173,12 @@ export function salvarPessoa(m: Motor, id: string, dados: Partial<Pessoa>): void
 export function apagarPessoa(m: Motor, id: string): void {
   soLider(m);
   m.escrever(m.t.org, { [`p:${id}`]: null });
-  m.escrever(m.t.lid, { [`cv:${id}`]: null, [`av:${id}`]: null });
+  m.escrever(m.t.lid, { [`cv:${id}`]: null, [`av:${id}`]: null, [`cam:${id}`]: null });
+}
+
+/** Meninos ou meninas ("" = sem lado). */
+export function definirGrupo(m: Motor, id: string, grupo: Grupo | ""): void {
+  salvarPessoa(m, id, { grupo });
 }
 
 /** Chave do convite guardada para os líderes (para reenviar o link). */
@@ -320,14 +330,73 @@ export function limparAntigos(m: Motor, hoje = hojeISO()): number {
 
 // ------------------------------------------------------------------ presença e liderança (só líderes)
 
-export function salvarPresenca(m: Motor, sid: string, p: Presenca): void {
+/**
+ * Presença de um lado (meninos, meninas ou todos): a marca de cada pessoa que este lado cuida e o que o lado
+ * anota (visitantes, observações e se a presença de Deus foi nítida). Cada pessoa tem a própria marca, então
+ * os dois lados salvam ao mesmo tempo sem um apagar o do outro.
+ */
+export function salvarPresencaDoLado(
+  m: Motor,
+  sid: string,
+  lado: Lado,
+  marcas: Record<string, boolean>,
+  dados: { visitantes: string; obs: string; deus: Deus | "" },
+): void {
   soLider(m);
-  m.escrever(m.t.lp(sid), { p });
+  const valores: Record<string, unknown> = {};
+  for (const [id, sim] of Object.entries(marcas)) valores[`pr:${id}`] = sim;
+  valores[`l:${lado}`] = { visitantes: dados.visitantes.trim().slice(0, 2000), obs: dados.obs.trim().slice(0, 2000), deus: dados.deus, marcada: true };
+  m.escrever(m.t.lp(sid), valores);
+}
+
+/** Só a pergunta da semana: a presença de Deus foi nítida? (não marca a presença) */
+export function responderPresencaDeDeus(m: Motor, sid: string, lado: Lado, deus: Deus | ""): void {
+  soLider(m);
+  const atual = valor<Record<string, unknown>>(m.doc(m.t.lp(sid)), `l:${lado}`) ?? {};
+  m.escrever(m.t.lp(sid), { [`l:${lado}`]: { visitantes: "", obs: "", marcada: false, ...atual, deus } });
 }
 
 export function salvarAvaliacao(m: Motor, id: string, a: Avaliacao): void {
   soLider(m);
   m.escrever(m.t.lid, { [`av:${id}`]: a });
+}
+
+/** Potencial marcado na Liderança (futuro LT ou futuro anfitrião), sem mexer no resto da avaliação. */
+export function salvarPotencial(m: Motor, id: string, potencial: Avaliacao["potencial"]): void {
+  soLider(m);
+  const atual = valor<Avaliacao>(m.doc(m.t.lid), `av:${id}`);
+  m.escrever(m.t.lid, { [`av:${id}`]: { fortes: "", fracos: "", desenvolver: [], ...(atual ?? {}), potencial } satisfies Avaliacao });
+}
+
+// ------------------------------------------------------------------ multiplicação (só líderes)
+
+/** Etapa, batismo, cursos e destino de uma pessoa (só o que mudou; o resto fica como está). */
+export function salvarCaminhada(m: Motor, id: string, dados: Partial<Caminhada>): void {
+  soLider(m);
+  const atual = caminhadaDe(valor(m.doc(m.t.lid), `cam:${id}`));
+  m.escrever(m.t.lid, { [`cam:${id}`]: { ...atual, ...dados, cursos: { ...atual.cursos, ...(dados.cursos ?? {}) } } satisfies Caminhada });
+}
+
+export function salvarDataDeMultiplicacao(m: Motor, data: string): void {
+  soLider(m);
+  m.escrever(m.t.lid, { "mult:data": data });
+}
+
+export function salvarAnfitriao(m: Motor, a: Anfitriao): void {
+  soLider(m);
+  m.escrever(m.t.lid, { "mult:anfitriao": { ...a, nome: a.nome.trim().slice(0, 80), endereco: a.endereco.trim().slice(0, 200) } });
+}
+
+/** Quantas pessoas o lado quer ter para multiplicar. */
+export function salvarMeta(m: Motor, lado: Lado, n: number): void {
+  soLider(m);
+  m.escrever(m.t.lid, { [`mult:meta:${lado}`]: Math.max(0, Math.min(999, Math.round(n) || 0)) });
+}
+
+/** Separar (ou não) a presença e o planejamento entre meninos e meninas. */
+export function definirSeparacao(m: Motor, separar: boolean): void {
+  soLider(m);
+  m.escrever(m.t.cfg, { separar });
 }
 
 // ------------------------------------------------------------------ agenda e extracélula

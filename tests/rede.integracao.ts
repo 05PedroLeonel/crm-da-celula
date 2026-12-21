@@ -118,10 +118,12 @@ try {
   await esperar("voto chega no líder", () => Acoes.visaoDe(lider).ideias[0]?.votos.includes(id("Karine")));
 
   // Presença: só líderes leem.
-  Acoes.salvarPresenca(lider, SID, { presentes: [id("Karine"), id("Bia")], visitantes: "Lucas", obs: "" });
+  Acoes.salvarPresencaDoLado(lider, SID, "todos", { [id("Karine")]: true, [id("Bia")]: true }, { visitantes: "Lucas", obs: "", deus: "sim" });
   await lider.publicarPendentes();
   await new Promise((r) => setTimeout(r, 1_500));
   assert.equal(karine.doc(karine.t.lp(SID)), undefined, "pessoa não recebe a presença");
+  assert.deepEqual(Acoes.visaoDe(lider).presenca(SID).presentes.sort(), [id("Karine"), id("Bia")].sort());
+  assert.equal(Acoes.visaoDe(lider).presenca(SID).lados.todos.deus, "sim");
 
   // Anotações de discipulado: cifradas com a senha da pessoa (nem o líder lê).
   const chaveNotas = await Acoes.criarSenhaDasNotas(bia, "minha senha", 5_000);

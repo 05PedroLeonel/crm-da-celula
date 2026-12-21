@@ -14,7 +14,7 @@ import { deUtf8, utf8 } from "./b64.ts";
 import type { ChavePessoal } from "./celula.ts";
 import * as C from "./crypto.ts";
 import { valor } from "./doc.ts";
-import { hojeISO, type Cargo, type Pessoa } from "./modelo.ts";
+import { batismoValido, BATISMOS, caminhadaDe, grupoValido, hojeISO, type Batismo, type Cargo, type Grupo, type Pessoa } from "./modelo.ts";
 import type { Motor } from "./motor.ts";
 
 export interface FormularioCadastro {
@@ -27,6 +27,10 @@ export interface FormularioCadastro {
   /** "AAAA-MM-DD" */
   nascimento: string;
   convidou: string;
+  /** menino ou menina: quem cuida da presença e do planejamento */
+  grupo: Grupo | "";
+  /** batizado na Central, em outra igreja, ou ainda não */
+  batismo: Batismo | "";
 }
 
 export type TipoCadastro = "novo" | "reivindica" | "atualiza";
@@ -107,6 +111,8 @@ export function errosDoFormulario(f: FormularioCadastro): string[] {
   if (!celularValido(f.celular)) e.push("celular");
   if (!emailValido(f.email)) e.push("email");
   if (!nascimentoValido(f.nascimento)) e.push("nascimento");
+  if (!grupoValido(f.grupo)) e.push("grupo");
+  if (!batismoValido(f.batismo)) e.push("batismo");
   return e;
 }
 
@@ -118,6 +124,8 @@ function normalizar(f: FormularioCadastro): FormularioCadastro {
     email: f.email.trim().toLowerCase().slice(0, 120),
     nascimento: f.nascimento.slice(0, 10),
     convidou: limparEspacos(f.convidou).slice(0, 80),
+    grupo: grupoValido(f.grupo) ? f.grupo : "",
+    batismo: batismoValido(f.batismo) ? f.batismo : "",
   };
 }
 
@@ -226,6 +234,8 @@ export async function abrirCadastro(dhPriv: JsonWebKey, topico: string, env: unk
       email: String(c.email ?? ""),
       nascimento: String(c.nascimento ?? ""),
       convidou: String(c.convidou ?? ""),
+      grupo: grupoValido(c.grupo) ? c.grupo : "",
+      batismo: batismoValido(c.batismo) ? c.batismo : "",
     });
     if (!f.nome) return null;
     return {
@@ -260,17 +270,31 @@ function guardar(m: Motor, id: string, f: FormularioCadastro, tipo: TipoCadastro
   });
 }
 
+/**
+ * O batismo que a pessoa contou vai para a caminhada dela (só líderes), sem desfazer o que o líder já marcou:
+ * entra quando ainda não sabíamos, ou quando ela conta que já foi batizada.
+ */
+function guardarBatismo(m: Motor, id: string, batismo: Batismo | "") {
+  if (!batismo) return;
+  const atual = caminhadaDe(valor(m.doc(m.t.lid), `cam:${id}`));
+  if (atual.batismo === batismo || (atual.batismo && !(atual.batismo === "nao" && batismo !== "nao"))) return;
+  m.escrever(m.t.lid, { [`cam:${id}`]: { ...atual, batismo } });
+}
+
 /** Põe na célula (ou atualiza) quem mandou o cadastro. Devolve se aceitou. */
 function aplicar(m: Motor, a: CadastroAberto): boolean {
   const { corpo: c, priv } = a;
   const org = m.doc(m.t.org);
   const existente = valor<Pessoa>(org, `p:${c.id}`);
-  const dados = { whats: c.celular, aniv: anivDe(c.nascimento) };
+  // O lado (menino/menina) que a pessoa escolheu vale se o líder ainda não tinha colocado.
+  const grupo = existente && grupoValido(existente.grupo) ? existente.grupo : c.grupo;
+  const dados = { whats: c.celular, aniv: anivDe(c.nascimento), ...(grupo ? { grupo } : {}) };
   if (existente) {
     const mesmaChave = existente.chave?.x === c.pub.x && existente.chave?.y === c.pub.y;
     if (mesmaChave) {
       m.escrever(m.t.org, { [`p:${c.id}`]: { ...existente, ...dados } satisfies Pessoa });
       guardar(m, c.id, c, c.tipo === "novo" ? "novo" : c.tipo, c.t, priv);
+      guardarBatismo(m, c.id, c.batismo);
       return true;
     }
     // Já estava na lista: a pessoa entra com a chave nova (o link antigo dela para de valer).
@@ -278,6 +302,7 @@ function aplicar(m: Motor, a: CadastroAberto): boolean {
     if (c.tipo === "reivindica" && priv && CARGOS_DA_LISTA.has(existente.cargo)) {
       m.escrever(m.t.org, { [`p:${c.id}`]: { ...existente, ...dados, chave: c.pub, ativo: true } satisfies Pessoa });
       guardar(m, c.id, c, "reivindica", c.t, priv);
+      guardarBatismo(m, c.id, c.batismo);
       return true;
     }
     return false;
@@ -296,6 +321,7 @@ function aplicar(m: Motor, a: CadastroAberto): boolean {
     } satisfies Pessoa,
   });
   guardar(m, c.id, c, "novo", c.t, priv);
+  guardarBatismo(m, c.id, c.batismo);
   return true;
 }
 
@@ -384,6 +410,7 @@ export function textoDoCadastro(c: FormularioCadastro): string {
     `Celular: ${c.celular}`,
     `E-mail: ${c.email}`,
     `Nascimento: ${dataBR(c.nascimento)}${anos !== null ? ` (${anos} anos)` : ""}`,
+    c.batismo ? `Batizado(a): ${BATISMOS.find((b) => b.id === c.batismo)?.nome ?? ""}` : "",
     c.convidou ? `Convidado(a) por: ${c.convidou}` : "",
   ]
     .filter(Boolean)

@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Crown, HeartHandshake, IdCard, KeyRound, Link, ListChecks, LogOut, QrCode, Settings, ShieldCheck, UserRound, Users } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Crown, HeartHandshake, IdCard, KeyRound, Link, ListChecks, LogOut, QrCode, Settings, ShieldCheck, Sprout, UserRound, Users } from "lucide-react";
 import { esquecerCelula } from "../lib/acesso.ts";
 import { nomeCargo } from "../lib/modelo.ts";
 import { Avatar, Botao, Cartao, Secao, Tela } from "../ui/comum.tsx";
@@ -10,6 +10,8 @@ export function Mais({ sair }: { sair: () => void }) {
   const acao = useAcao();
   const itens = [
     { rota: "/perfil", nome: "Meu perfil", icone: UserRound, mostrar: true },
+    { rota: "/multiplicacao", nome: "Multiplicação", icone: Sprout, mostrar: quem.lider },
+    { rota: "/palavras", nome: "Palavras e cursos", icone: BookOpen, mostrar: quem.lider },
     { rota: "/pessoas", nome: "Pessoas", icone: Users, mostrar: true },
     { rota: "/funcoes", nome: "Funções", icone: ListChecks, mostrar: true },
     { rota: "/discipulado", nome: "Discipulado", icone: HeartHandshake, mostrar: true },

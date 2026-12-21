@@ -74,7 +74,7 @@ export const TIPOS_SO_LIDERES: ReadonlySet<Tipo> = new Set(["lid", "lm", "lp"]);
  * Devolve o id da pessoa quando a chave vai para o documento dela.
  */
 export function fatiaDe(chave: string, tipo: "pe" | "lm"): string | null {
-  const r = tipo === "pe" ? /^p:([A-Za-z0-9_-]{1,40})$/ : /^(?:cv|av|cad|acesso|sn):([A-Za-z0-9_-]{1,40})(?::.*)?$/;
+  const r = tipo === "pe" ? /^p:([A-Za-z0-9_-]{1,40})$/ : /^(?:cv|av|cad|cam|acesso|sn):([A-Za-z0-9_-]{1,40})(?::.*)?$/;
   const x = r.exec(chave);
   if (!x || (tipo === "lm" && x[1] === "sala")) return null;
   return x[1];

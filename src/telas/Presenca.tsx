@@ -1,21 +1,53 @@
-import { Check } from "lucide-react";
+import { Check, Users } from "lucide-react";
 import { useEffect, useState } from "react";
-import { salvarPresenca } from "../lib/acoes.ts";
-import { dataLonga, somarDias, type Presenca as TipoPresenca } from "../lib/modelo.ts";
-import { Botao, Campo, Cartao, FotoPessoa, Secao, Tela, Vazio } from "../ui/comum.tsx";
+import { definirGrupo, responderPresencaDeDeus, salvarPresencaDoLado } from "../lib/acoes.ts";
+import { DEUS, GRUPOS, dataLonga, dosLado, hojeISO, nomeLado, type Deus, type Grupo, type Lado, type Visao } from "../lib/modelo.ts";
+import { grupoDaPessoa, liderancaDo, ladoDe, marcadaNoLado, podeNoLado } from "../lib/multiplicacao.ts";
+import { Botao, Campo, Cartao, FotoPessoa, Opcoes, Secao, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
+import { FolhaSeparar } from "./Multiplicacao.tsx";
 
-/** Presença e faltas: só líderes (cifrado com a chave dos líderes). */
+const COR_DEUS = { sim: "verde", parcial: "amarela", nao: "vermelha" } as const;
+const OPCOES_DEUS = DEUS.map((d) => ({ valor: d.id as Deus | "", nome: d.nome, cor: COR_DEUS[d.id] }));
+
+interface DadosLado {
+  visitantes: string;
+  obs: string;
+  deus: Deus | "";
+}
+
+/** Pessoas ativas de um lado: quem é da célula primeiro (por nome), depois os visitantes (os mais novos primeiro). */
+function pessoasDoLado(v: Visao, lado: Lado): string[] {
+  const ids = [...v.pessoas.entries()].filter(([id, p]) => p.ativo && ladoDe(v, id) === lado);
+  const membros = ids.filter(([, p]) => p.cargo !== "visitante").sort((a, b) => a[1].nome.localeCompare(b[1].nome));
+  const visitantes = ids.filter(([, p]) => p.cargo === "visitante").sort((a, b) => b[1].criadoEm - a[1].criadoEm);
+  return [...membros, ...visitantes].map(([id]) => id);
+}
+
+/**
+ * Presença e faltas: só líderes. Separando meninos e meninas, cada lado marca a sua (o líder os meninos, a
+ * líder as meninas); o outro lado aparece, com cadeado. Na mesma tela, a pergunta da semana: a presença de Deus
+ * foi nítida?
+ */
 export function Presenca({ sid }: { sid?: string }) {
-  const { m, v, quem, ir } = useCelula();
+  const { m, v, quem, ir, avisar } = useCelula();
   const acao = useAcao();
   const semana = v.semanas.find((s) => s.id === sid);
   const salva = sid ? v.presenca(sid) : null;
-  const [p, setP] = useState<TipoPresenca>(salva ?? { presentes: [], visitantes: "", obs: "" });
+  const meu = grupoDaPessoa(quem.pessoa);
+  const separar = v.separarGrupos;
+  const meuLado: Lado | null = separar ? meu : "todos";
+  const editaveis = (sid ? [...v.pessoas.keys()] : []).filter((id) => v.pessoas.get(id)?.ativo && podeNoLado(v, quem.lider, meu, ladoDe(v, id)));
+  const inicial = () => ({
+    marcas: Object.fromEntries(editaveis.map((id) => [id, !!salva?.presentes.includes(id)])) as Record<string, boolean>,
+    dados: { visitantes: "", obs: "", deus: "" as Deus | "", ...(meuLado && salva ? { ...salva.lados[meuLado] } : {}) } as DadosLado,
+  });
+  const [estado, setEstado] = useState(inicial);
   const [mexeu, setMexeu] = useState(false);
-  const chave = JSON.stringify(salva);
+  const [separando, setSeparando] = useState(false);
+  const chave = JSON.stringify([salva, editaveis]);
   useEffect(() => {
-    if (!mexeu && salva) setP(salva);
+    if (!mexeu && salva) setEstado(inicial());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chave]);
 
@@ -25,88 +57,207 @@ export function Presenca({ sid }: { sid?: string }) {
         <Vazio>Só os líderes marcam e veem a presença.</Vazio>
       </Tela>
     );
-  if (!semana || !sid)
+  if (!semana || !sid || !salva)
     return (
       <Tela titulo="Presença" voltar={() => ir("/semana")}>
         <Vazio>Semana não encontrada.</Vazio>
       </Tela>
     );
 
-  const pessoas = [...v.pessoas.entries()].filter(([, x]) => x.ativo && x.cargo !== "visitante").sort((a, b) => a[1].nome.localeCompare(b[1].nome));
-  // Visitantes cadastrados (pelo QR Code ou à mão): os mais novos primeiro.
-  const visitantes = [...v.pessoas.entries()].filter(([, x]) => x.ativo && x.cargo === "visitante").sort((a, b) => b[1].criadoEm - a[1].criadoEm);
-  const membrosQueVieram = p.presentes.filter((id) => pessoas.some(([x]) => x === id)).length;
+  const marcou = (id: string) => (id in estado.marcas ? estado.marcas[id] : salva.presentes.includes(id));
   const alternar = (id: string) => {
+    if (!(id in estado.marcas)) {
+      avisar(`Só ${liderancaDo(ladoDe(v, id))} marca a presença de ${v.pessoas.get(id)?.nome.split(" ")[0] ?? "quem é desse lado"}.`, "erro");
+      return;
+    }
     setMexeu(true);
-    setP({ ...p, presentes: p.presentes.includes(id) ? p.presentes.filter((x) => x !== id) : [...p.presentes, id] });
+    setEstado({ ...estado, marcas: { ...estado.marcas, [id]: !estado.marcas[id] } });
   };
-  // Quem faltou nas duas últimas células (das semanas anteriores com presença marcada).
-  const anteriores = v.semanas.filter((s) => s.data < semana.data && s.data >= somarDias(semana.data, -60)).slice(0, 2);
-  const faltouSeguido = (id: string) =>
-    anteriores.length === 2 && anteriores.every((s) => {
-      const pr = v.presenca(s.id);
-      return pr.presentes.length > 0 && !pr.presentes.includes(id);
-    });
+  const mudarDados = (d: Partial<DadosLado>) => (setMexeu(true), setEstado({ ...estado, dados: { ...estado.dados, ...d } }));
+  // Quem faltou nas duas últimas células do lado dela (antes desta).
+  const anteriores = (lado: Lado) =>
+    v.semanas.filter((s) => s.data < semana.data && marcadaNoLado(v.presenca(s.id), lado)).slice(0, 2);
+  const faltouSeguido = (id: string) => {
+    const a = anteriores(ladoDe(v, id));
+    return a.length === 2 && a.every((s) => !v.presenca(s.id).presentes.includes(id));
+  };
+
+  const ordem: Lado[] = separar ? [...(meu ? [meu] : []), ...GRUPOS.map((g) => g.id).filter((g) => g !== meu), "todos"] : ["todos"];
+  const salvar = () =>
+    acao(() => {
+      if (!meuLado) throw new Error("Escolha primeiro se você cuida dos meninos ou das meninas.");
+      salvarPresencaDoLado(m, sid, meuLado, estado.marcas, estado.dados);
+      setMexeu(false);
+    }, separar && meu ? `Presença ${dosLado(meu)} salva` : "Presença salva");
 
   return (
     <Tela titulo="Presença" subtitulo={dataLonga(semana.data)} voltar={() => ir(`/semana/${sid}`)}>
       <p className="dica">
-        Só os líderes veem esta tela. {membrosQueVieram} de {pessoas.length} vieram
-        {visitantes.length ? ` · ${p.presentes.length - membrosQueVieram} visitante(s)` : ""}.
+        Só os líderes veem esta tela.
+        {separar ? " Cada lado marca a sua presença: o outro lado aparece com cadeado." : ""}
       </p>
-      <Secao titulo="Quem veio">
-        {pessoas.length ? (
-          <div className="lista-presenca">
-            {pessoas.map(([id, x]) => {
-              const veio = p.presentes.includes(id);
-              return (
-                <button key={id} type="button" className={`presenca${veio ? " presenca-sim" : ""}`} aria-pressed={veio} onClick={() => alternar(id)}>
-                  <FotoPessoa id={id} nome={x.nome} />
-                  <span className="presenca-nome">{x.nome}</span>
-                  {!veio && faltouSeguido(id) && <span className="tag tag-amarela">faltou as 2 últimas</span>}
-                  <span className="presenca-marca">{veio && <Check size={18} aria-hidden />}</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <Vazio>Cadastre as pessoas primeiro.</Vazio>
-        )}
-      </Secao>
-      {visitantes.length > 0 && (
-        <Secao titulo="Visitantes cadastrados">
-          <div className="lista-presenca">
-            {visitantes.map(([id, x]) => {
-              const veio = p.presentes.includes(id);
-              return (
-                <button key={id} type="button" className={`presenca${veio ? " presenca-sim" : ""}`} aria-pressed={veio} onClick={() => alternar(id)}>
-                  <FotoPessoa id={id} nome={x.nome} />
-                  <span className="presenca-nome">{x.nome}</span>
-                  <span className="presenca-marca">{veio && <Check size={18} aria-hidden />}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Secao>
+      {separar && !meu && <EscolherMeuLado />}
+
+      {ordem.map((lado) => {
+        const ids = pessoasDoLado(v, lado);
+        if (lado === "todos" && separar && !ids.length) return null;
+        const pode = podeNoLado(v, quem.lider, meu, lado);
+        const vieram = ids.filter(marcou).length;
+        const titulo = lado === "todos" ? (separar ? "Ainda sem lado" : "Quem veio") : nomeLado(lado);
+        const dadosDoLado = lado === meuLado ? estado.dados : salva.lados[lado];
+        return (
+          <Secao
+            key={lado}
+            titulo={`${titulo}${ids.length ? ` · ${vieram} de ${ids.length}` : ""}`}
+            acao={!pode && <Trancado texto={`Só ${liderancaDo(lado)} altera`} />}
+            dica={
+              lado === "todos" && separar ? (
+                <>
+                  Qualquer líder marca.{" "}
+                  <button type="button" className="link-botao" onClick={() => setSeparando(true)}>
+                    Dizer quem é menino ou menina
+                  </button>
+                </>
+              ) : !pode ? (
+                `Quem marca é ${liderancaDo(lado)}${marcadaNoLado(salva, lado) ? "" : " (ainda não marcou)"}.`
+              ) : undefined
+            }
+          >
+            {ids.length ? (
+              <div className={`lista-presenca${pode ? "" : " lista-presenca-trancada"}`}>
+                {ids.map((id) => {
+                  const x = v.pessoas.get(id);
+                  if (!x) return null;
+                  const veio = marcou(id);
+                  return (
+                    <button key={id} type="button" className={`presenca${veio ? " presenca-sim" : ""}`} aria-pressed={veio} onClick={() => alternar(id)}>
+                      <FotoPessoa id={id} nome={x.nome} />
+                      <span className="presenca-nome">
+                        {x.nome}
+                        {x.cargo === "visitante" && <Tag cor="amarela">visitante</Tag>}
+                      </span>
+                      {!veio && pode && faltouSeguido(id) && <span className="tag tag-amarela">faltou as 2 últimas</span>}
+                      <span className="presenca-marca">{veio && <Check size={18} aria-hidden />}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <Vazio>{lado === "todos" ? "Cadastre as pessoas primeiro." : `Ninguém marcado como ${lado === "meninos" ? "menino" : "menina"} ainda.`}</Vazio>
+            )}
+            {lado !== "todos" || !separar ? (
+              pode && lado === meuLado ? (
+                <Cartao>
+                  <div className="campo">
+                    <span className="campo-rotulo">A presença de Deus foi nítida?</span>
+                    <Opcoes rotulo="A presença de Deus foi nítida?" valor={estado.dados.deus} mudar={(deus) => mudarDados({ deus })} opcoes={OPCOES_DEUS} largo />
+                  </div>
+                  <Campo rotulo="Outros visitantes" valor={estado.dados.visitantes} mudar={(x) => mudarDados({ visitantes: x })} placeholder="Nomes de quem visitou sem cadastro" multilinha linhas={2} />
+                  <Campo rotulo="Observações" valor={estado.dados.obs} mudar={(x) => mudarDados({ obs: x })} multilinha linhas={2} />
+                </Cartao>
+              ) : (
+                (dadosDoLado.deus || dadosDoLado.visitantes || dadosDoLado.obs) && (
+                  <Cartao>
+                    {dadosDoLado.deus && (
+                      <p>
+                        Presença de Deus: <Tag cor={COR_DEUS[dadosDoLado.deus]}>{DEUS.find((d) => d.id === dadosDoLado.deus)?.nome}</Tag>
+                      </p>
+                    )}
+                    {dadosDoLado.visitantes && <p className="dica texto-quebra">Visitantes: {dadosDoLado.visitantes}</p>}
+                    {dadosDoLado.obs && <p className="dica texto-quebra">{dadosDoLado.obs}</p>}
+                  </Cartao>
+                )
+              )
+            ) : null}
+          </Secao>
+        );
+      })}
+
+      {meuLado && (
+        <div className="rodape-fixo">
+          <Botao tipo="primario" largo onClick={salvar}>
+            {separar ? `Salvar presença ${dosLado(meuLado)}` : "Salvar presença"}
+          </Botao>
+        </div>
       )}
-      <Cartao>
-        <Campo rotulo={visitantes.length ? "Outros visitantes" : "Visitantes"} valor={p.visitantes} mudar={(x) => (setMexeu(true), setP({ ...p, visitantes: x }))} placeholder="Nomes de quem visitou" multilinha linhas={2} />
-        <Campo rotulo="Observações" valor={p.obs} mudar={(x) => (setMexeu(true), setP({ ...p, obs: x }))} multilinha linhas={2} />
-      </Cartao>
-      <div className="rodape-fixo">
-        <Botao
-          tipo="primario"
-          largo
-          onClick={() =>
-            acao(() => {
-              salvarPresenca(m, sid, p);
-              setMexeu(false);
-            }, "Presença salva")
-          }
-        >
-          Salvar presença
-        </Botao>
-      </div>
+      {separando && <FolhaSeparar fechar={() => setSeparando(false)} />}
     </Tela>
+  );
+}
+
+/** Líder ainda sem lado: escolhe se cuida dos meninos ou das meninas (fica na pessoa dele). */
+export function EscolherMeuLado() {
+  const { m, quem, ir } = useCelula();
+  const acao = useAcao();
+  if (!quem.eu)
+    return (
+      <Cartao className="cartao-espera">
+        <div className="linha-icone">
+          <Users size={22} aria-hidden />
+          <div>
+            <strong>Quem é você neste aparelho?</strong>
+            <div className="dica">Ligue este aparelho à sua pessoa para marcar a presença e planejar o seu lado (meninos ou meninas).</div>
+          </div>
+        </div>
+        <Botao tipo="primario" onClick={() => ir("/config")}>
+          Escolher em Configurações
+        </Botao>
+      </Cartao>
+    );
+  return (
+    <Cartao className="cartao-espera">
+      <div className="linha-icone">
+        <Users size={22} aria-hidden />
+        <div>
+          <strong>Você cuida dos meninos ou das meninas?</strong>
+          <div className="dica">É o seu lado: você marca a presença e planeja dele. O outro lado você vê, mas não altera.</div>
+        </div>
+      </div>
+      <div className="botoes">
+        {GRUPOS.map((g) => (
+          <Botao key={g.id} tipo="primario" onClick={() => acao(() => definirGrupo(m, quem.eu as string, g.id), `Você cuida ${g.dos}`)}>
+            {g.nome}
+          </Botao>
+        ))}
+      </div>
+    </Cartao>
+  );
+}
+
+/** Na semana: a pergunta rápida "a presença de Deus foi nítida?" do lado de quem está no aparelho. */
+export function PerguntaDeus({ sid }: { sid: string }) {
+  const { m, v, quem } = useCelula();
+  const acao = useAcao();
+  const semana = v.semanas.find((s) => s.id === sid);
+  if (!quem.lider || !semana || semana.data > hojeISO()) return null;
+  const meu = grupoDaPessoa(quem.pessoa);
+  const lado: Lado | null = v.separarGrupos ? meu : "todos";
+  const pr = v.presenca(sid);
+  const outros = v.separarGrupos ? GRUPOS.map((g) => g.id).filter((g) => g !== meu) : [];
+  return (
+    <Cartao>
+      <div className="campo">
+        <span className="campo-rotulo">A presença de Deus foi nítida{lado && lado !== "todos" ? ` (${lado})` : ""}?</span>
+        {lado ? (
+          <Opcoes
+            rotulo="A presença de Deus foi nítida?"
+            valor={pr.lados[lado].deus}
+            mudar={(d) => acao(() => responderPresencaDeDeus(m, sid, lado, d), "Resposta salva")}
+            opcoes={OPCOES_DEUS}
+            largo
+          />
+        ) : (
+          <span className="dica">Escolha se você cuida dos meninos ou das meninas, na presença.</span>
+        )}
+      </div>
+      {outros.map((g: Grupo) => {
+        const d = pr.lados[g].deus;
+        return (
+          <p key={g} className="dica">
+            {nomeLado(g)}: {d ? <Tag cor={COR_DEUS[d]}>{DEUS.find((x) => x.id === d)?.nome}</Tag> : "ainda não respondeu"}
+          </p>
+        );
+      })}
+    </Cartao>
   );
 }

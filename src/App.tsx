@@ -1,6 +1,6 @@
 // Entrada do site: página inicial (entrar por nome e senha, criar a gestão de uma célula) ou a célula
 // aberta (pelo link #c=..., pelo convite &eu=... ou pela célula salva neste aparelho).
-import { BookOpen, CalendarDays, ChevronLeft, Crown, Hourglass, House, ListChecks, Menu, Sparkles, UserRound } from "lucide-react";
+import { BookOpen, CalendarDays, ChevronLeft, Crown, Hourglass, House, ListChecks, Menu, Sparkles, Sprout, UserRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as A from "./lib/armazenamento.ts";
 import { celulasSalvas, esquecerCelula, lembrarCelula } from "./lib/acesso.ts";
@@ -23,6 +23,7 @@ import { Inicio } from "./telas/Inicio.tsx";
 import { Interativo } from "./telas/Interativo.tsx";
 import { Lideranca } from "./telas/Lideranca.tsx";
 import { Mais } from "./telas/Mais.tsx";
+import { Multiplicacao } from "./telas/Multiplicacao.tsx";
 import { Perfil } from "./telas/Perfil.tsx";
 import { PessoaDetalhe, Pessoas } from "./telas/Pessoas.tsx";
 import { Presenca } from "./telas/Presenca.tsx";
@@ -155,13 +156,15 @@ const ABAS = [
   { rota: "/interativo", nome: "Interativo", icone: Sparkles },
   { rota: "/mais", nome: "Mais", icone: Menu },
 ];
+/** Para os líderes, a Multiplicação fica na barra no lugar de Palavras (que continua no Início e no Mais). */
+const ABAS_LIDER = ABAS.map((a) => (a.rota === "/palavras" ? { rota: "/multiplicacao", nome: "Multiplicar", icone: Sprout } : a));
 
 function Casca({ rota, sair }: { rota: string; sair: () => void }) {
   const { m, v, quem, ir, avisar } = useCelula();
   const partes = rota.split("/").filter(Boolean);
   const [aba, param] = [partes[0] ?? "inicio", partes[1]];
   const abaAtiva =
-    { inicio: "/inicio", semana: "/semana", presenca: "/semana", agenda: "/agenda", palavras: "/palavras", interativo: "/interativo" }[aba] ?? "/mais";
+    { inicio: "/inicio", semana: "/semana", presenca: "/semana", agenda: "/agenda", palavras: "/palavras", interativo: "/interativo", multiplicacao: "/multiplicacao" }[aba] ?? "/mais";
   const online = m.conexao.conectados > 0;
   const convite = m.conviteValido();
   const esperando = !!m.meuCadastro();
@@ -240,6 +243,9 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
     case "lideranca":
       tela = <Lideranca />;
       break;
+    case "multiplicacao":
+      tela = <Multiplicacao />;
+      break;
     case "config":
       tela = <Configuracoes />;
       break;
@@ -301,7 +307,7 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
       )}
       {tela}
       <nav className="abas" aria-label="Seções">
-        {ABAS.map((a) => (
+        {(quem.lider ? ABAS_LIDER : ABAS).map((a) => (
           <button
             key={a.rota}
             type="button"

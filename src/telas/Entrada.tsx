@@ -497,13 +497,19 @@ function Criar({
   const [senha2, setSenha2] = useState("");
   const [quem, setQuem] = useState(0);
   const [estado, setEstado] = useState<"" | "criando" | "existe" | "sem-conexao" | "erro">("");
-  const nomes = [lider, lider2].map((n) => n.trim()).filter(Boolean);
+  // O líder cuida dos meninos e a líder, das meninas (dá para mudar depois, em Configurações).
+  const lideres = [
+    { nome: lider.trim(), grupo: "meninos" as const },
+    { nome: lider2.trim(), grupo: "meninas" as const },
+  ].filter((x) => x.nome);
+  const nomes = lideres.map((x) => x.nome);
   const iguais = nomes.length === 2 && normalizarNome(nomes[0]) === normalizarNome(nomes[1]);
   const temporaria = tipo === "geral";
   const igualAutorizacao = !!senha && normalizarSenha(senha) === normalizarSenha(senhaLiberou);
   const pronto =
     normalizarCelula(celula).length >= 2 &&
-    normalizarNome(lider).length >= 2 &&
+    nomes.length >= 1 &&
+    nomes.every((n) => normalizarNome(n).length >= 2) &&
     !iguais &&
     senhaValida(senha) &&
     !igualAutorizacao &&
@@ -524,7 +530,10 @@ function Criar({
             if (r.status === "achou") return setEstado("existe");
             if (r.status === "sem-conexao") return setEstado("sem-conexao");
             const expiraEm = temporaria ? Date.now() + DURACAO_TEMPORARIA : undefined;
-            const { motor } = await criarGestao({ celula, lideres: nomes, senha, quem: Math.min(quem, nomes.length - 1), expiraEm }, relays);
+            const { motor } = await criarGestao(
+              { celula, lideres: nomes, grupos: lideres.map((x) => x.grupo), senha, quem: Math.min(quem, nomes.length - 1), expiraEm },
+              relays,
+            );
             motor.conectar();
             for (let i = 0; i < 40 && motor.conexao.conectados === 0; i++) await new Promise((ok) => setTimeout(ok, 250));
             await motor.publicarPendentes();
@@ -560,8 +569,8 @@ function Criar({
       </p>
       <Campo rotulo="Nome da célula" valor={celula} mudar={setCelula} placeholder="Ex.: Ágape" autoFocus max={50} />
       <div className="duas-colunas">
-        <Campo rotulo="Nome do líder" valor={lider} mudar={setLider} max={60} />
-        <Campo rotulo="Nome da líder" valor={lider2} mudar={setLider2} max={60} placeholder="Se tiver" />
+        <Campo rotulo="Nome do líder (meninos)" valor={lider} mudar={setLider} max={60} />
+        <Campo rotulo="Nome da líder (meninas)" valor={lider2} mudar={setLider2} max={60} placeholder="Se tiver" />
       </div>
       {nomes.length === 2 && !iguais && (
         <div className="campo">

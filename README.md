@@ -124,8 +124,36 @@ Em cada cargo ou função, tabela por tabela, cada ação tem **Não**, **Só o 
 2. **Cobrar funções**: um toque abre o WhatsApp de cada responsável que ainda não preencheu, com a mensagem e o link.
 3. Cada responsável preenche a parte dele (quem vai ficar, detalhes, o momento da função).
 4. **Mandar no grupo**: abre o WhatsApp com a "Organização da Célula" pronta; é só escolher o grupo.
-5. Depois da célula, o líder marca a presença.
+5. Depois da célula, cada lado marca a presença (o líder os meninos, a líder as meninas) e responde se a presença
+   de Deus foi nítida.
 6. Semanas com mais de 7 dias são consolidadas pelo aparelho do líder; as cópias das pessoas são limpas depois.
+
+## Multiplicação (só Líder e LT)
+
+A aba **Multiplicar** (no lugar de Palavras, na barra dos líderes) mostra as **5 submetas** para a célula multiplicar,
+calculadas com o que a célula já preenche no site:
+
+| Submeta | De onde vem | Pronta quando |
+| --- | --- | --- |
+| Anfitrião | quem os líderes escolhem (os marcados como futuro anfitrião aparecem primeiro) | confirmado |
+| Presença de Deus | a pergunta da presença de cada semana | nítida em 3 das últimas 4 células |
+| Líder em treinamento | cargo LT e futuro LT de cada lado | cada lado tem o seu LT |
+| Membros novos | a meta de pessoas de cada lado × quem está ativo (sem os líderes) | a meta é batida |
+| Data de multiplicação | a data (uma só para a célula) e o ritmo de quem chegou nos últimos 3 meses | a data existe e o ritmo dá tempo |
+
+- **Meninos e meninas**: cada pessoa tem um lado. A presença, a caminhada e o planejamento de cada pessoa são do lado
+  dela: quem altera é a liderança daquele lado (o líder é dos meninos e a líder, das meninas, desde a criação da
+  gestão; dá para trocar em Configurações → Eu sou). O outro lado aparece com cadeado. Data e anfitrião são da célula
+  toda. Dá para desligar a separação em Configurações → Meninos e meninas.
+- **Caminhada** (na ficha de cada pessoa): etapa — Ganhar, Consolidar, Servir ou Enviar (o site sugere pelo cargo,
+  batismo, cursos, função e presença; o líder confirma) —, batismo (na Central, em outra igreja ou ainda não), os
+  cursos da igreja (Grande Corrida e Encontro com Deus, que levam ao batismo, e Mova níveis 1, 2 e 3), o potencial
+  (futuro LT ou anfitrião) e se a pessoa fica ou vai com a célula nova.
+- **QR Code**: quem chega diz se é menino ou menina e se é batizado (na Central, em outra igreja ou ainda não); o
+  batismo vai direto para a caminhada.
+- Dados: `lp/<semana>` guarda a marca de cada pessoa (`pr:<id>`) e o que cada lado anota (`l:<lado>`: visitantes,
+  observações, presença de Deus); a caminhada fica no documento de cada pessoa (`lm/<id>`, chave `cam:<id>`) e a
+  data, o anfitrião e as metas em `lid` (`mult:*`). Semanas de antes (uma lista só, `p`) continuam valendo.
 
 ## Desenvolvimento
 

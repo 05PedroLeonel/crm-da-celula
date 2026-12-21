@@ -41,6 +41,7 @@ import {
 import { Botao, BotaoWhats, Cartao, Secao, Tag, Tela } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { cadastroFeitoAqui } from "./Cadastro.tsx";
+import { dataBR, filtroInicial, grupoDaPessoa, pendenciasDaMultiplicacao, submetas } from "../lib/multiplicacao.ts";
 import { FotoDaCelula } from "./FotoDaCelula.tsx";
 
 export function Inicio() {
@@ -138,6 +139,8 @@ export function Inicio() {
         )}
       </Secao>
       )}
+
+      {quem.lider && <ResumoMultiplicacao />}
 
       {minhas.length > 0 && (
         <Secao titulo={sem ? "Sua parte nesta semana" : "Suas funções"}>
@@ -246,6 +249,49 @@ export function Inicio() {
         </Secao>
       )}
     </Tela>
+  );
+}
+
+/** Líder: como está a multiplicação (as 5 submetas) e o que fazer agora. */
+function ResumoMultiplicacao() {
+  const { v, quem, ir } = useCelula();
+  const meu = grupoDaPessoa(quem.pessoa);
+  const f = filtroInicial(v, meu);
+  const sm = submetas(v, f);
+  const prontas = sm.filter((s) => s.status === "pronta").length;
+  const pend = pendenciasDaMultiplicacao(v, meu, f).filter((p) => p.id !== "etapas");
+  const proxima = sm.find((s) => s.status !== "pronta");
+  const data = v.multiplicacao.data;
+  return (
+    <Secao titulo="Multiplicação">
+      <Cartao onClick={() => ir("/multiplicacao")}>
+        <div className="linha-item">
+          <div>
+            <strong>
+              {prontas} de {sm.length} submetas prontas{f === "meninos" || f === "meninas" ? ` · ${f}` : ""}
+            </strong>
+            <div className="dica">{data ? `Data: ${dataBR(data)}` : "Sem data de multiplicação ainda"}</div>
+          </div>
+          <ChevronRight size={18} aria-hidden className="menu-seta" />
+        </div>
+        <div className="mult-barra" aria-hidden>
+          {sm.map((s) => (
+            <span key={s.id} className={`mult-barra-${s.status}`} />
+          ))}
+        </div>
+        {pend[0] ? (
+          <span className="texto-alerta">
+            <CircleAlert size={15} aria-hidden /> {pend[0].texto}
+          </span>
+        ) : (
+          proxima && (
+            <span className="dica">
+              {proxima.nome}: {proxima.texto}
+            </span>
+          )
+        )}
+      </Cartao>
+    </Secao>
   );
 }
 

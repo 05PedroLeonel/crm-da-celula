@@ -58,6 +58,7 @@ import {
   Vazio,
 } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
+import { PerguntaDeus } from "./Presenca.tsx";
 
 export function Semana({ sid }: { sid?: string }) {
   const { v, quem, ir, m } = useCelula();
@@ -127,6 +128,7 @@ export function Semana({ sid }: { sid?: string }) {
       )}
       {quem.lider && (
         <Secao titulo="Depois da célula">
+          <PerguntaDeus sid={s.id} />
           <div className="botoes">
             <Botao icone={ClipboardCheck} onClick={() => ir(`/presenca/${s.id}`)}>
               Presença e faltas

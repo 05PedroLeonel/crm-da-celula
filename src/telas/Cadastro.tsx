@@ -36,12 +36,12 @@ import {
   type PedidoCadastro,
 } from "../lib/cadastro.ts";
 import { linkCompartilhar, linkWhats } from "../lib/mensagem.ts";
-import { diaDaSemana, hojeISO, horaCurta, proximoDia } from "../lib/modelo.ts";
+import { BATISMOS, diaDaSemana, GRUPOS, hojeISO, horaCurta, proximoDia } from "../lib/modelo.ts";
 import { caminhoQR, desenharQR, matrizQR, type MatrizQR } from "../lib/qr.ts";
-import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoCelula, FotoPessoa, Secao, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoCelula, FotoPessoa, Opcoes, Secao, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
-const VAZIO: FormularioCadastro = { nome: "", apelido: "", celular: "", email: "", nascimento: "", convidou: "" };
+const VAZIO: FormularioCadastro = { nome: "", apelido: "", celular: "", email: "", nascimento: "", convidou: "", grupo: "", batismo: "" };
 
 const chaveFeito = (celulaId: string) => `c.${celulaId}.cad-feito`;
 
@@ -151,7 +151,7 @@ function FormularioDeCadastro({
                 aria-pressed={escolhido === id}
                 onClick={() => {
                   setEscolhido(id);
-                  setF((a) => ({ ...a, nome: a.nome || p.nome, celular: a.celular || p.whats }));
+                  setF((a) => ({ ...a, nome: a.nome || p.nome, celular: a.celular || p.whats, grupo: a.grupo || p.grupo || "" }));
                 }}
               >
                 {escolhido === id && <Check size={14} aria-hidden />}
@@ -253,6 +253,19 @@ function FormularioDeCadastro({
             extra={anos !== null && f.nascimento <= hoje ? <span className="cad-idade">{anos} anos</span> : null}
             erro={tentou && erros.has("nascimento") && "Escolha a data de nascimento."}
           />
+          <div className={`campo${tentou && erros.has("grupo") ? " campo-com-erro" : ""}`}>
+            <span className="campo-rotulo">{modo === "a-mao" ? "É" : "Você é"}</span>
+            <Opcoes rotulo="Menino ou menina" valor={f.grupo} mudar={(grupo) => setF((a) => ({ ...a, grupo }))} opcoes={GRUPOS.map((g) => ({ valor: g.id, nome: g.um }))} largo />
+            {tentou && erros.has("grupo") && <span className="campo-erro">Escolha menino ou menina.</span>}
+          </div>
+          <div className={`campo${tentou && erros.has("batismo") ? " campo-com-erro" : ""}`}>
+            <span className="campo-rotulo">{modo === "a-mao" ? "É batizado(a) nas águas?" : "Você é batizado(a) nas águas?"}</span>
+            <Opcoes rotulo="Batismo" valor={f.batismo} mudar={(batismo) => setF((a) => ({ ...a, batismo }))} opcoes={BATISMOS.map((b) => ({ valor: b.id, nome: b.nome }))} largo />
+            {f.batismo === "nao" && (
+              <span className="dica pequena">Para se batizar, o caminho é a Grande Corrida e o Encontro com Deus. Os líderes te ajudam!</span>
+            )}
+            {tentou && erros.has("batismo") && <span className="campo-erro">Escolha uma das opções.</span>}
+          </div>
           {pessoaNova && situacao === "primeira" && (
             <Campo rotulo="Quem te convidou? (opcional)" valor={f.convidou} mudar={mudar("convidou")} max={80} placeholder="Nome de quem te chamou" />
           )}
@@ -261,7 +274,7 @@ function FormularioDeCadastro({
               ? "O e-mail e a data de nascimento ficam só com os líderes, para o cadastro no célula.in."
               : "O e-mail e a data de nascimento vão só para os líderes, para o cadastro no célula.in. O celular vira o seu WhatsApp na célula."}
           </p>
-          {tentou && erros.size > 0 && <p className="erro">Falta preencher: {[...erros].map((x) => ({ nome: "nome", celular: "celular", email: "e-mail", nascimento: "nascimento" })[x]).join(", ")}.</p>}
+          {tentou && erros.size > 0 && <p className="erro">Falta preencher: {[...erros].map((x) => ({ nome: "nome", celular: "celular", email: "e-mail", nascimento: "nascimento", grupo: "menino ou menina", batismo: "batismo" })[x]).join(", ")}.</p>}
           <Botao submit tipo="primario" largo icone={Check} desativado={enviando || !pronto}>
             {!pronto ? "Carregando a célula…" : enviando ? "Enviando…" : rotulo}
           </Botao>
@@ -360,7 +373,7 @@ export function Cadastro() {
       </p>
       <FormularioDeCadastro
         modo={atualiza ? "atualiza" : "novo"}
-        inicial={meuUltimo?.form ?? (atualiza ? { nome: quem.pessoa?.nome ?? "", celular: quem.pessoa?.whats ?? "" } : undefined)}
+        inicial={meuUltimo?.form ?? (atualiza ? { nome: quem.pessoa?.nome ?? "", celular: quem.pessoa?.whats ?? "", grupo: quem.pessoa?.grupo ?? "" } : undefined)}
         pedidoInicial={!atualiza ? meuUltimo?.pedido : undefined}
         fotoInicial={pf?.foto}
         rotulo={atualiza ? "Enviar meus dados" : "Entrar na célula"}
@@ -657,6 +670,8 @@ export function DadosDoCadastro({ id, c, comNome = true }: { id: string; c: Cada
       <Dado rotulo="Celular" valor={c.celular} />
       <Dado rotulo="E-mail" valor={c.email} />
       <Dado rotulo="Nascimento" valor={`${dataBR(c.nascimento)}${anos !== null ? ` · ${anos} anos` : ""}`} />
+      {c.batismo && <Dado rotulo="Batismo" valor={BATISMOS.find((b) => b.id === c.batismo)?.nome ?? ""} />}
+      {c.grupo && <Dado rotulo="Lado" valor={c.grupo === "meninos" ? "Menino" : "Menina"} />}
       {c.convidou && <Dado rotulo="Convidou" valor={c.convidou} />}
       <div className="botoes-mini cad-acoes">
         <BotaoCopiar pequeno texto={textoDoCadastro(c)} rotulo="Copiar tudo" />

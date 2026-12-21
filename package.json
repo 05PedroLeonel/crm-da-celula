@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 4332 --strictPort",
     "typecheck": "tsc -b",
-    "test": "node --test tests/nucleo.test.ts tests/cadastro.test.ts",
+    "test": "node --test tests/nucleo.test.ts tests/cadastro.test.ts tests/multiplicacao.test.ts",
     "test:cadastro": "node tests/cadastro.integracao.ts",
     "test:rede": "node tests/rede.integracao.ts",
     "test:acesso": "node tests/acesso.integracao.ts",

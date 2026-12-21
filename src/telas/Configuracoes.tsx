@@ -1,12 +1,13 @@
 import { Download, Eye, EyeOff, KeyRound, Plus, Trash2, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { baixarJson, enderecoBase, gerarConvite, linkDaCelula, novoId, salvarConfig, serEstaPessoa } from "../lib/acoes.ts";
+import { baixarJson, definirGrupo, definirSeparacao, enderecoBase, gerarConvite, linkDaCelula, novoId, salvarConfig, serEstaPessoa } from "../lib/acoes.ts";
 import { CARGOS_COM_SENHA, definirSenhaDaPessoa, definirSenhaDaSala, nomeDeEntrada, registroDe, tirarSenhaDaPessoa, tirarSenhaDaSala } from "../lib/gestao.ts";
 import { linkCompartilhar, linkWhats } from "../lib/mensagem.ts";
-import { DIAS, hojeISO, horaValida, nomeCargo, primeiroNome, type Padrao } from "../lib/modelo.ts";
-import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { DIAS, dosLado, GRUPOS, hojeISO, horaValida, nomeCargo, primeiroNome, type Grupo, type Padrao } from "../lib/modelo.ts";
+import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Opcoes, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { FotoDaCelula } from "./FotoDaCelula.tsx";
+import { FolhaSeparar } from "./Multiplicacao.tsx";
 
 export function Configuracoes() {
   const { v, quem, ir } = useCelula();
@@ -21,6 +22,7 @@ export function Configuracoes() {
       <SenhaDaSala />
       <SenhasPorPessoa />
       <EuSou />
+      <MeninosEMeninas />
       <NomeEPadrao />
       <LinkDaCelula />
       <Senhas />
@@ -50,7 +52,58 @@ function EuSou() {
           }
           opcoes={[{ valor: "", nome: "Ninguém (só líder)" }, ...pessoas.map(([id, p]) => ({ valor: id, nome: p.nome }))]}
         />
+        {quem.eu && v.separarGrupos && (
+          <div className="campo">
+            <span className="campo-rotulo">Eu cuido dos</span>
+            <Opcoes
+              rotulo="Eu cuido dos"
+              valor={(quem.pessoa?.grupo ?? "") as Grupo | ""}
+              mudar={(g) => acao(() => definirGrupo(m, quem.eu as string, g), `Você cuida ${dosLado(g || "todos")}`)}
+              opcoes={GRUPOS.map((g) => ({ valor: g.id as Grupo | "", nome: g.nome }))}
+              largo
+            />
+            <span className="dica pequena">Seu lado: você marca a presença e planeja dele. O outro lado você vê, mas não altera.</span>
+          </div>
+        )}
       </Cartao>
+    </Secao>
+  );
+}
+
+/** Separar (ou não) a presença e o planejamento entre meninos e meninas, e dizer o lado de cada um. */
+function MeninosEMeninas() {
+  const { m, v } = useCelula();
+  const acao = useAcao();
+  const [separando, setSeparando] = useState(false);
+  const ativos = [...v.pessoas.values()].filter((p) => p.ativo);
+  const conta = (g: Grupo) => ativos.filter((p) => p.grupo === g).length;
+  const semLado = ativos.filter((p) => !p.grupo).length;
+  return (
+    <Secao titulo="Meninos e meninas" dica="Separando, o líder cuida da presença e do planejamento dos meninos e a líder, das meninas. Um vê o lado do outro, mas não altera.">
+      <Cartao>
+        <div className="campo">
+          <span className="campo-rotulo">Separar presença e planejamento</span>
+          <Opcoes
+            rotulo="Separar presença e planejamento"
+            valor={v.separarGrupos ? "sim" : "nao"}
+            mudar={(x) => acao(() => definirSeparacao(m, x === "sim"), x === "sim" ? "Meninos e meninas separados" : "Tudo junto, sem separar")}
+            opcoes={[
+              { valor: "sim", nome: "Separar", cor: "verde" },
+              { valor: "nao", nome: "Tudo junto" },
+            ]}
+            largo
+          />
+        </div>
+        {v.separarGrupos && (
+          <>
+            <p className="dica">
+              {conta("meninos")} meninos · {conta("meninas")} meninas{semLado ? ` · ${semLado} sem lado` : ""}
+            </p>
+            <Botao onClick={() => setSeparando(true)}>{semLado ? "Dizer quem é menino ou menina" : "Trocar o lado de alguém"}</Botao>
+          </>
+        )}
+      </Cartao>
+      {separando && <FolhaSeparar fechar={() => setSeparando(false)} />}
     </Secao>
   );
 }

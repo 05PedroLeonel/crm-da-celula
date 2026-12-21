@@ -19,7 +19,7 @@ import { chaveDoConvite, gerarConvite, visaoAgora } from "./acoes.ts";
 import { fecharCofre, ITERACOES_COFRE, novaCelula, type ChavePessoal } from "./celula.ts";
 import * as C from "./crypto.ts";
 import { valor } from "./doc.ts";
-import { FUNCOES_INICIAIS, PADRAO_INICIAL, type Cargo, type Funcao, type Pessoa } from "./modelo.ts";
+import { FUNCOES_INICIAIS, PADRAO_INICIAL, type Cargo, type Funcao, type Grupo, type Pessoa } from "./modelo.ts";
 import { Motor } from "./motor.ts";
 import { RELAYS_PADRAO } from "./relay.ts";
 
@@ -258,6 +258,8 @@ export interface NovaGestao {
   celula: string;
   /** nomes dos líderes (1 ou 2) */
   lideres: string[];
+  /** de que lado cada líder cuida (mesma ordem): o líder dos meninos e a líder das meninas */
+  grupos?: Array<Grupo | "">;
   senha: string;
   /** qual dos líderes está criando (fica ligado a este aparelho) */
   quem: number;
@@ -272,6 +274,7 @@ export async function criarGestao(
 ): Promise<{ motor: Motor; eu: ChavePessoal }> {
   const nome = g.celula.replace(/\s+/g, " ").trim();
   const lideres = g.lideres.map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const grupos = g.lideres.map((l, i) => ({ l: l.replace(/\s+/g, " ").trim(), g: g.grupos?.[i] ?? "" })).filter((x) => x.l).map((x) => x.g);
   if (!nome || !lideres.length) throw new Error("Preencha o nome da célula e o nome do líder.");
   const { celula, segredos, publicas } = await novaCelula();
   const cofre = await fecharCofre(celula, segredos, g.senha, opcoes.iteracoesCofre ?? ITERACOES_COFRE);
@@ -292,7 +295,7 @@ export async function criarGestao(
   });
   const ids: string[] = [];
   const chaves: Record<string, unknown> = {};
-  for (const l of lideres) {
+  for (const [i, l] of lideres.entries()) {
     const id = C.idAleatorio(6);
     const par = await C.gerarParAssinatura();
     ids.push(id);
@@ -302,6 +305,7 @@ export async function criarGestao(
       whats: "",
       aniv: "",
       cargo: "lider",
+      grupo: grupos[i] ?? "",
       chave: par.pub,
       discipulador: null,
       ativo: true,

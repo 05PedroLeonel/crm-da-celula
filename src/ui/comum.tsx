@@ -366,6 +366,46 @@ export function FotoCelula({ foto, nome, tamanho = 40, className = "" }: { foto?
   );
 }
 
+/**
+ * Uma escolha entre poucas opções (botões lado a lado). Trancada: mostra o que está marcado, mas não muda;
+ * o toque explica o porquê (aoTrancado), para não parecer defeito.
+ */
+export function Opcoes<T extends string>({
+  rotulo,
+  valor,
+  mudar,
+  opcoes,
+  trancado,
+  aoTrancado,
+  largo,
+}: {
+  rotulo: string;
+  valor: T;
+  mudar: (v: T) => void;
+  opcoes: ReadonlyArray<{ valor: T; nome: string; cor?: "verde" | "amarela" | "vermelha" | "azul" | "roxa" | "neutra" }>;
+  trancado?: boolean;
+  aoTrancado?: () => void;
+  largo?: boolean;
+}) {
+  return (
+    <div className={`opcoes${largo ? " opcoes-largas" : ""}${trancado ? " opcoes-trancadas" : ""}`} role="radiogroup" aria-label={rotulo}>
+      {opcoes.map((o) => (
+        <button
+          key={o.valor}
+          type="button"
+          role="radio"
+          aria-checked={valor === o.valor}
+          aria-disabled={trancado || undefined}
+          className={`opcao${valor === o.valor ? ` opcao-on opcao-${o.cor ?? "azul"}` : ""}`}
+          onClick={() => (trancado ? aoTrancado?.() : mudar(o.valor))}
+        >
+          {o.nome}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Cadeado: a pessoa vê, mas não tem acesso para alterar (para não parecer defeito). */
 export function Trancado({ texto = "Você não tem acesso para alterar" }: { texto?: string }) {
   return (

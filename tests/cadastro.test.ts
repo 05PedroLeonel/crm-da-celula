@@ -22,8 +22,8 @@ test("validação do formulário", () => {
   assert.ok(nascimentoValido("2008-05-10", "2026-12-16"));
   assert.ok(!nascimentoValido("2027-01-01", "2026-12-16"), "no futuro");
   assert.ok(!nascimentoValido("1900-01-01", "2026-12-16"), "velho demais");
-  assert.deepEqual(errosDoFormulario({ nome: "Jo", apelido: "", celular: "123", email: "x", nascimento: "", convidou: "" }), ["nome", "celular", "email", "nascimento"]);
-  assert.deepEqual(errosDoFormulario({ nome: "João Lima", apelido: "", celular: "31998765432", email: "j@ex.com", nascimento: "2008-05-10", convidou: "" }), []);
+  assert.deepEqual(errosDoFormulario({ nome: "Jo", apelido: "", celular: "123", email: "x", nascimento: "", convidou: "", grupo: "", batismo: "" }), ["nome", "celular", "email", "nascimento", "grupo", "batismo"]);
+  assert.deepEqual(errosDoFormulario({ nome: "João Lima", apelido: "", celular: "31998765432", email: "j@ex.com", nascimento: "2008-05-10", convidou: "", grupo: "meninos", batismo: "central" }), []);
 });
 
 test("celular e data no formato de sempre", () => {
@@ -34,8 +34,10 @@ test("celular e data no formato de sempre", () => {
 });
 
 test("texto para colar no célula.in", () => {
-  const t = textoDoCadastro({ nome: "Ana Clara", apelido: "Aninha", celular: "(31) 98765-4321", email: "ana@ex.com", nascimento: "2010-02-20", convidou: "Karine" });
+  const t = textoDoCadastro({ nome: "Ana Clara", apelido: "Aninha", celular: "(31) 98765-4321", email: "ana@ex.com", nascimento: "2010-02-20", convidou: "Karine", grupo: "meninas", batismo: "" });
   assert.match(t, /^Nome: Ana Clara\nComo chamam: Aninha\nCelular: \(31\) 98765-4321\nE-mail: ana@ex.com\nNascimento: 20\/02\/2010 \(\d+ anos\)\nConvidado\(a\) por: Karine$/);
+  const b = textoDoCadastro({ nome: "Ana Clara", apelido: "", celular: "(31) 98765-4321", email: "ana@ex.com", nascimento: "2010-02-20", convidou: "", grupo: "meninas", batismo: "central" });
+  assert.match(b, /\nBatizado\(a\): Sim, na Central$/);
 });
 
 test("QR Code do link de cadastro", () => {

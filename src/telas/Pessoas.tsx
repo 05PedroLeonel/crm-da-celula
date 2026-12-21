@@ -4,10 +4,13 @@ import { apagarPessoa, gerarConvite, linkConvite, novoId, salvarPessoa } from ".
 import { cadastroDe, cadastrosGuardados } from "../lib/cadastro.ts";
 import { CARGOS_COM_SENHA, nomeDeEntrada, registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
-import { CARGOS, dataCurta, nomeCargo, type Cargo, type Pessoa } from "../lib/modelo.ts";
-import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoPessoa, Secao, Seletor, SemAcesso, semAcesso, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
+import { CARGOS, dataCurta, GRUPOS, hojeISO, nomeCargo, type Cargo, type Grupo, type Pessoa } from "../lib/modelo.ts";
+import { etapaDe, frequencia, ladoDe } from "../lib/multiplicacao.ts";
+import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoPessoa, Opcoes, Secao, Seletor, SemAcesso, semAcesso, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { CadastroNaFicha } from "./Cadastro.tsx";
+import { CaminhadaDaPessoa } from "./Caminhada.tsx";
+import { TagEtapa } from "./Multiplicacao.tsx";
 
 const ORDEM_CARGO: Record<Cargo, number> = { lider: 0, lt: 1, nucleo: 2, braco: 3, membro: 4, visitante: 5 };
 const COR_CARGO: Record<Cargo, "azul" | "roxa" | "verde" | "amarela" | "neutra"> = {
@@ -150,7 +153,8 @@ export function Pessoas() {
 }
 
 function EditarPessoa({ id, inicial, fechar, aoCriar }: { id: string; inicial?: Pessoa; fechar: () => void; aoCriar?: (id: string) => void }) {
-  const { m } = useCelula();
+  const { m, v } = useCelula();
+  const [grupo, setGrupo] = useState<Grupo | "">(inicial?.grupo ?? "");
   const acao = useAcao();
   const [nome, setNome] = useState(inicial?.nome ?? "");
   const [whats, setWhats] = useState(inicial?.whats ?? "");
@@ -169,7 +173,7 @@ function EditarPessoa({ id, inicial, fechar, aoCriar }: { id: string; inicial?: 
           desativado={!nome.trim() || !anivOk}
           onClick={() =>
             acao(() => {
-              salvarPessoa(m, id, { nome: nome.trim(), whats: whats.trim(), aniv: anivDaTela(aniv), cargo, obs: obs.trim() });
+              salvarPessoa(m, id, { nome: nome.trim(), whats: whats.trim(), aniv: anivDaTela(aniv), cargo, obs: obs.trim(), grupo });
               // Toda pessoa nova já ganha a chave dela (entra pela senha da sala ou pelo link pessoal).
               if (!inicial) void gerarConvite(m, id);
               fechar();
@@ -185,6 +189,12 @@ function EditarPessoa({ id, inicial, fechar, aoCriar }: { id: string; inicial?: 
       <Campo rotulo="WhatsApp" valor={whats} mudar={setWhats} inputMode="tel" placeholder="(31) 99999-9999" />
       <Campo rotulo="Aniversário (dia/mês)" valor={aniv} mudar={setAniv} placeholder="25/03" inputMode="numeric" dica={anivOk ? undefined : "Use dia/mês, ex.: 25/03"} max={5} />
       <Seletor rotulo="Cargo" valor={cargo} mudar={setCargo} opcoes={CARGOS.map((c) => ({ valor: c.id, nome: `${c.nome} — ${c.descricao}` }))} />
+      {v.separarGrupos && (
+        <div className="campo">
+          <span className="campo-rotulo">Lado (quem marca a presença e planeja)</span>
+          <Opcoes rotulo="Lado" valor={grupo} mudar={setGrupo} opcoes={[...GRUPOS.map((g) => ({ valor: g.id as Grupo | "", nome: g.um })), { valor: "", nome: "Sem lado" }]} largo />
+        </div>
+      )}
       <Campo rotulo="Observações (só quem vê o cadastro)" valor={obs} mudar={setObs} multilinha linhas={2} />
     </Folha>
   );
@@ -204,8 +214,9 @@ export function PessoaDetalhe({ id }: { id: string }) {
   const funcoes = v.funcoes.filter((f) => f.resp.includes(id));
   const discipulador = p.discipulador ? v.pessoas.get(p.discipulador)?.nome : null;
   const link = quem.lider ? linkConvite(m, id) : null;
-  const semanasComPresenca = quem.lider ? v.semanas.filter((s) => v.presenca(s.id).presentes.length > 0).slice(0, 8) : [];
-  const veio = semanasComPresenca.filter((s) => v.presenca(s.id).presentes.includes(id)).length;
+  const fr = quem.lider ? frequencia(v, id, 8, hojeISO()) : null;
+  const etapa = quem.lider ? etapaDe(v, id) : null;
+  const lado = ladoDe(v, id);
   const cad = quem.lider ? cadastroDe(m, id) : null;
 
   return (
@@ -230,6 +241,12 @@ export function PessoaDetalhe({ id }: { id: string }) {
           )}
           <span>Funções: {funcoes.length ? funcoes.map((f) => f.nome).join(", ") : "nenhuma fixa"}</span>
           <span>Discipulador: {discipulador ?? "ninguém ainda"}</span>
+          {etapa && (
+            <span className="botoes-mini">
+              <TagEtapa etapa={etapa.etapa} sugerida={etapa.sugerida} />
+              {v.separarGrupos && <Tag cor={lado === "todos" ? "amarela" : "neutra"}>{lado === "meninos" ? "Menino" : lado === "meninas" ? "Menina" : "Sem lado"}</Tag>}
+            </span>
+          )}
           {p.obs && <span className="texto-quebra dica">{p.obs}</span>}
           {!p.ativo && <Tag cor="amarela">Saiu da célula</Tag>}
         </div>
@@ -244,20 +261,22 @@ export function PessoaDetalhe({ id }: { id: string }) {
 
       <CadastroNaFicha id={id} />
 
-      {quem.lider && semanasComPresenca.length > 0 && (
+      {fr && fr.de > 0 && (
         <Secao titulo="Presença">
           <Cartao>
             <p>
-              Veio em <strong>{veio}</strong> das últimas {semanasComPresenca.length} células marcadas.
+              Veio em <strong>{fr.veio}</strong> {fr.de === 1 ? "de 1 célula marcada" : `das últimas ${fr.de} células marcadas`}.
             </p>
             <div className="bolinhas" aria-hidden>
-              {[...semanasComPresenca].reverse().map((s) => (
-                <span key={s.id} title={dataCurta(s.data)} className={`bolinha${v.presenca(s.id).presentes.includes(id) ? " bolinha-sim" : ""}`} />
+              {fr.semanas.map((s) => (
+                <span key={s.id} title={dataCurta(s.data)} className={`bolinha${s.veio ? " bolinha-sim" : ""}`} />
               ))}
             </div>
           </Cartao>
         </Secao>
       )}
+
+      <CaminhadaDaPessoa id={id} />
 
       {quem.lider && (
         <Secao titulo="Como entra">

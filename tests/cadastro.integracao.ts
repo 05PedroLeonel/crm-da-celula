@@ -71,7 +71,7 @@ try {
   const jp = await aparelhoNovo(token);
   const idJp = await enviarCadastro(
     jp,
-    { nome: "  João   Pedro Lima ", apelido: "JP", celular: "31 99876-5432", email: "JP@Email.com ", nascimento: "2008-05-10", convidou: "Karine" },
+    { nome: "  João   Pedro Lima ", apelido: "JP", celular: "31 99876-5432", email: "JP@Email.com ", nascimento: "2008-05-10", convidou: "Karine", grupo: "meninos", batismo: "nao" },
     { tipo: "novo", primeiraVez: true },
   );
   Acoes.salvarPerfil(jp, { foto: "data:image/jpeg;base64,/9j/AAAA" });
@@ -84,7 +84,10 @@ try {
   assert.equal(pJp?.whats, "(31) 99876-5432");
   assert.equal(pJp?.aniv, "05-10");
   assert.match(pJp?.obs ?? "", /Karine/);
+  assert.equal(pJp?.grupo, "meninos", "o lado que ele escolheu");
+  assert.equal(Acoes.visaoDe(lider).caminhada(idJp).batismo, "nao", "o batismo vai para a caminhada (só líderes)");
   const cadJp = cadastroDe(lider, idJp);
+  assert.equal(cadJp?.batismo, "nao");
   assert.equal(cadJp?.nome, "João Pedro Lima");
   assert.equal(cadJp?.email, "jp@email.com");
   assert.equal(cadJp?.tipo, "novo");
@@ -103,7 +106,7 @@ try {
   const ka = await aparelhoNovo(token);
   await enviarCadastro(
     ka,
-    { nome: "Karine Souza Alves", apelido: "", celular: "(31) 98888-7777", email: "karine@ex.com", nascimento: "2005-12-01", convidou: "" },
+    { nome: "Karine Souza Alves", apelido: "", celular: "(31) 98888-7777", email: "karine@ex.com", nascimento: "2005-12-01", convidou: "", grupo: "meninas", batismo: "central" },
     { tipo: "reivindica", id: karine },
   );
   assert.equal(ka.eu?.id, karine);
@@ -125,7 +128,7 @@ try {
   // 3) Karine (já na lista com este aparelho) manda os dados de novo, corrigindo o e-mail.
   await enviarCadastro(
     ka,
-    { nome: "Karine Souza Alves", apelido: "", celular: "(31) 98888-7777", email: "karine.alves@ex.com", nascimento: "2005-12-01", convidou: "" },
+    { nome: "Karine Souza Alves", apelido: "", celular: "(31) 98888-7777", email: "karine.alves@ex.com", nascimento: "2005-12-01", convidou: "", grupo: "meninas", batismo: "central" },
     { tipo: "atualiza" },
   );
   await liderAceita(lider);
@@ -138,13 +141,13 @@ try {
   const lu = await aparelhoNovo(token);
   const idLu1 = await enviarCadastro(
     lu,
-    { nome: "Luana Prado", apelido: "", celular: "31 97777-1111", email: "luana@errado", nascimento: "2007-03-03", convidou: "" },
+    { nome: "Luana Prado", apelido: "", celular: "31 97777-1111", email: "luana@errado", nascimento: "2007-03-03", convidou: "", grupo: "meninas", batismo: "outra" },
     { tipo: "novo", primeiraVez: true },
   );
   await esperar("primeiro cadastro da Luana chega", () => lider.cadastrosRecebidos().length === 1);
   const idLu2 = await enviarCadastro(
     lu,
-    { nome: "Luana Prado", apelido: "Lu", celular: "31 97777-1111", email: "luana@ex.com", nascimento: "2007-03-03", convidou: "" },
+    { nome: "Luana Prado", apelido: "Lu", celular: "31 97777-1111", email: "luana@ex.com", nascimento: "2007-03-03", convidou: "", grupo: "meninas", batismo: "outra" },
     { tipo: "novo", primeiraVez: true },
   );
   assert.equal(idLu2, idLu1, "mesma pessoa");
@@ -159,13 +162,13 @@ try {
   await esperar("Mari aparece na lista do aparelho novo", () => !!pessoa(ma, "mari"));
   const idMa1 = await enviarCadastro(
     ma,
-    { nome: "Mariana Costa", apelido: "", celular: "31 96666-2222", email: "mari@ex.com", nascimento: "2006-06-06", convidou: "" },
+    { nome: "Mariana Costa", apelido: "", celular: "31 96666-2222", email: "mari@ex.com", nascimento: "2006-06-06", convidou: "", grupo: "meninas", batismo: "nao" },
     { tipo: "novo", primeiraVez: false },
   );
   await esperar("cadastro novo da Mariana chega", () => lider.cadastrosRecebidos().some(([t]) => t.endsWith(`/cad/${idMa1}`)));
   await enviarCadastro(
     ma,
-    { nome: "Mariana Costa", apelido: "", celular: "31 96666-2222", email: "mari@ex.com", nascimento: "2006-06-06", convidou: "" },
+    { nome: "Mariana Costa", apelido: "", celular: "31 96666-2222", email: "mari@ex.com", nascimento: "2006-06-06", convidou: "", grupo: "meninas", batismo: "nao" },
     { tipo: "reivindica", id: "mari" },
   );
   await esperar("o cadastro antigo some do líder", () => !lider.cadastrosRecebidos().some(([t]) => t.endsWith(`/cad/${idMa1}`)));
@@ -177,7 +180,7 @@ try {
   const intruso = await aparelhoNovo(token);
   await enviarCadastro(
     intruso,
-    { nome: "Pedro Alves", apelido: "", celular: "31 90000-0000", email: "x@x.com", nascimento: "2000-01-01", convidou: "" },
+    { nome: "Pedro Alves", apelido: "", celular: "31 90000-0000", email: "x@x.com", nascimento: "2000-01-01", convidou: "", grupo: "meninos", batismo: "central" },
     { tipo: "reivindica", id: eu.id },
   );
   assert.deepEqual(await liderAceita(lider), []);
@@ -195,7 +198,7 @@ try {
   // 6) Cadastro à mão (pessoa sem celular na hora).
   const idMao = await cadastrarAMao(
     lider,
-    { nome: "Ana Clara", apelido: "Aninha", celular: "31987654321", email: "ana@ex.com", nascimento: "2010-02-20", convidou: "" },
+    { nome: "Ana Clara", apelido: "Aninha", celular: "31987654321", email: "ana@ex.com", nascimento: "2010-02-20", convidou: "", grupo: "meninas", batismo: "" },
     false,
   );
   assert.equal(pessoa(lider, idMao)?.cargo, "membro");
