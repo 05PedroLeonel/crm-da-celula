@@ -225,8 +225,7 @@ textarea {
   right: 0;
   bottom: 0;
   z-index: 30;
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  display: flex;
   height: calc(var(--abas) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
   background: rgba(255, 255, 255, 0.96);
@@ -246,14 +245,22 @@ textarea {
   font-size: 11px;
   letter-spacing: -0.01em;
   white-space: nowrap;
-  min-width: 0;
-  padding: 0;
+  flex: 1 1 0;
+  min-width: max-content;
+  padding: 0 2px;
   cursor: pointer;
 }
 
 .aba-ativa {
   color: var(--marinho);
   font-weight: 650;
+}
+
+/* celulares bem estreitos: letra um pouco menor para "Multiplicação" não encostar nas vizinhas */
+@media (max-width: 340px) {
+  .aba {
+    font-size: 10px;
+  }
 }
 
 /* ------------------------------------------------------------------ telas */

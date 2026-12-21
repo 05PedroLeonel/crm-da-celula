@@ -130,7 +130,7 @@ Em cada cargo ou função, tabela por tabela, cada ação tem **Não**, **Só o 
 
 ## Multiplicação (só Líder e LT)
 
-A aba **Multiplicar** (no lugar de Palavras, na barra dos líderes) mostra as **5 submetas** para a célula multiplicar,
+A aba **Multiplicação** (no lugar de Palavras, na barra dos líderes) mostra as **5 submetas** para a célula multiplicar,
 calculadas com o que a célula já preenche no site:
 
 | Submeta | De onde vem | Pronta quando |

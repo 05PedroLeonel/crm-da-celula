@@ -157,7 +157,7 @@ const ABAS = [
   { rota: "/mais", nome: "Mais", icone: Menu },
 ];
 /** Para os líderes, a Multiplicação fica na barra no lugar de Palavras (que continua no Início e no Mais). */
-const ABAS_LIDER = ABAS.map((a) => (a.rota === "/palavras" ? { rota: "/multiplicacao", nome: "Multiplicar", icone: Sprout } : a));
+const ABAS_LIDER = ABAS.map((a) => (a.rota === "/palavras" ? { rota: "/multiplicacao", nome: "Multiplicação", icone: Sprout } : a));
 
 function Casca({ rota, sair }: { rota: string; sair: () => void }) {
   const { m, v, quem, ir, avisar } = useCelula();
