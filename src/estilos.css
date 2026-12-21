@@ -4298,3 +4298,29 @@ p.dica .trancado svg {
 .folha .botao-fantasma {
   color: var(--marinho-2);
 }
+
+/* O que todo líder já tem: vem marcado e travado */
+.valor-travado {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--linha-forte);
+  background: var(--fundo);
+  color: var(--tinta-2);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.valor-travado .trancado {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  background: none;
+}
+.curso-de-lider {
+  flex: none;
+  cursor: default;
+}

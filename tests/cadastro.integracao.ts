@@ -12,6 +12,7 @@ import {
   enviarCadastro,
   marcarNoCelulaIn,
   textoDoCadastro,
+  salvarCadastroDoLider,
 } from "../src/lib/cadastro.ts";
 import { abrirToken } from "../src/lib/celula.ts";
 import * as C from "../src/lib/crypto.ts";
@@ -230,6 +231,27 @@ try {
 
   // 9) Membro não consegue abrir os cadastros (o e-mail não vaza).
   assert.equal(cadastrosGuardados(jp).length, 0);
+
+  // 10) O líder também faz o cadastro: grava direto, o lado e o batismo de líder já vêm marcados.
+  const formLider = { nome: "Pedro Alves de Souza", apelido: "", celular: "31977776666", email: "Pedro@Ex.com", nascimento: "2006-03-25", convidou: "", grupo: "" as const, batismo: "" as const };
+  assert.throws(() => salvarCadastroDoLider(jp, eu.id, formLider), /Só líderes/);
+  assert.throws(() => salvarCadastroDoLider(lider, eu.id, formLider), /grupo/, "sem lado ainda: precisa dizer");
+  Acoes.definirGrupo(lider, eu.id, "meninos");
+  assert.throws(() => salvarCadastroDoLider(lider, eu.id, { ...formLider, email: "" }), /email/);
+  salvarCadastroDoLider(lider, eu.id, { ...formLider, grupo: "meninas" });
+  assert.equal(pessoa(lider, eu.id)?.grupo, "meninos", "o lado do líder não muda pelo cadastro");
+  const pLider = pessoa(lider, eu.id);
+  assert.ok(pLider);
+  assert.equal(pLider.whats, "(31) 97777-6666");
+  assert.equal(pLider.aniv, "03-25");
+  assert.equal(pLider.cargo, "lider");
+  const cadLider = cadastroDe(lider, eu.id);
+  assert.equal(cadLider?.email, "pedro@ex.com");
+  assert.equal(cadLider?.celulaIn, true, "líder já está no célula.in");
+  assert.equal(Acoes.visaoDe(lider).caminhada(eu.id).etapa, "enviar");
+  assert.ok(Acoes.visaoDe(lider).caminhada(eu.id).cursos.mova2 === "feito");
+  await lider.publicarPendentes();
+  await esperar("Catarina vê o cadastro do Pedro", () => cadastroDe(mc, eu.id)?.email === "pedro@ex.com");
   for (const m of motores) for (const t of m.docs.keys()) topicos.add(t);
   for (const m of motores) for (const a of m.acessos()) topicos.add(a.topico);
   log("TUDO CERTO");

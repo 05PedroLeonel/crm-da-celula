@@ -14,7 +14,7 @@ import { deUtf8, utf8 } from "./b64.ts";
 import type { ChavePessoal } from "./celula.ts";
 import * as C from "./crypto.ts";
 import { valor } from "./doc.ts";
-import { batismoValido, BATISMOS, caminhadaDe, grupoValido, hojeISO, type Batismo, type Cargo, type Grupo, type Pessoa } from "./modelo.ts";
+import { batismoValido, BATISMOS, batizado, caminhadaDe, grupoValido, hojeISO, lideraACelula, type Batismo, type Cargo, type Grupo, type Pessoa } from "./modelo.ts";
 import type { Motor } from "./motor.ts";
 
 export interface FormularioCadastro {
@@ -104,15 +104,15 @@ export function celularBonito(c: string): string {
   return c.trim();
 }
 
-/** O que falta no formulário (vazio = pode mandar). */
-export function errosDoFormulario(f: FormularioCadastro): string[] {
+/** O que falta no formulário (vazio = pode mandar). Para o líder, o batismo já vem marcado (todo líder é batizado). */
+export function errosDoFormulario(f: FormularioCadastro, opcoes: { lider?: boolean } = {}): string[] {
   const e: string[] = [];
   if (limparEspacos(f.nome).length < 3) e.push("nome");
   if (!celularValido(f.celular)) e.push("celular");
   if (!emailValido(f.email)) e.push("email");
   if (!nascimentoValido(f.nascimento)) e.push("nascimento");
   if (!grupoValido(f.grupo)) e.push("grupo");
-  if (!batismoValido(f.batismo)) e.push("batismo");
+  if (!opcoes.lider && !batismoValido(f.batismo)) e.push("batismo");
   return e;
 }
 
@@ -257,7 +257,7 @@ export async function abrirCadastro(dhPriv: JsonWebKey, topico: string, env: unk
 /** "03-25" a partir de "2007-03-25" */
 const anivDe = (nascimento: string) => (/^\d{4}-\d{2}-\d{2}$/.test(nascimento) ? nascimento.slice(5) : "");
 
-function guardar(m: Motor, id: string, f: FormularioCadastro, tipo: TipoCadastro, t: number, priv?: JsonWebKey) {
+function guardar(m: Motor, id: string, f: FormularioCadastro, tipo: TipoCadastro, t: number, priv?: JsonWebKey, celulaIn = false) {
   const antes = valor<CadastroGuardado>(m.doc(m.t.lid), `cad:${id}`);
   m.escrever(m.t.lid, {
     ...(priv ? { [`cv:${id}`]: priv } : {}),
@@ -265,7 +265,7 @@ function guardar(m: Motor, id: string, f: FormularioCadastro, tipo: TipoCadastro
       ...f,
       tipo: antes && antes.tipo !== "atualiza" ? antes.tipo : tipo,
       t,
-      celulaIn: antes?.celulaIn ?? false,
+      celulaIn: antes?.celulaIn ?? celulaIn,
     } satisfies CadastroGuardado,
   });
 }
@@ -354,6 +354,27 @@ export function avisoDeCadastros(aceitos: Array<{ nome: string; tipo: TipoCadast
   if (tipo === "atualiza") return `${nome} mandou os dados de novo`;
   if (tipo === "reivindica") return `${nome} entrou pelo QR Code`;
   return `${nome} se cadastrou e entrou na célula`;
+}
+
+/**
+ * O cadastro de quem usa um aparelho de líder (o próprio líder, ou o LT com a senha de líder): grava direto, sem
+ * passar pelo QR Code. Fica no perfil (celular, aniversário, lado) e na lista de cadastros. Para quem lidera a
+ * célula, o batismo já vem marcado na caminhada e o cadastro já conta como passado para o célula.in.
+ */
+export function salvarCadastroDoLider(m: Motor, id: string, formulario: FormularioCadastro): void {
+  if (!m.lider) throw new Error("Só líderes");
+  const p = valor<Pessoa>(m.doc(m.t.org), `p:${id}`);
+  if (!p) throw new Error("Pessoa não encontrada.");
+  const lider = lideraACelula(p);
+  // O lado já definido (o do líder vem de quando criou a gestão) vale: o formulário só preenche se faltar.
+  const grupo = grupoValido(p.grupo) ? p.grupo : formulario.grupo;
+  const erros = errosDoFormulario({ ...formulario, grupo }, { lider });
+  if (erros.length) throw new Error("Falta preencher: " + erros.join(", ") + ".");
+  const f = normalizar(formulario);
+  m.escrever(m.t.org, { [`p:${id}`]: { ...p, whats: f.celular, aniv: anivDe(f.nascimento), ...(grupo ? { grupo } : {}) } satisfies Pessoa });
+  const batismo = lider && !batizado(f.batismo) ? "" : f.batismo;
+  guardar(m, id, { ...f, grupo, batismo }, "atualiza", Date.now(), undefined, lider);
+  if (!lider) guardarBatismo(m, id, f.batismo);
 }
 
 /** Líder cadastrando alguém pelo próprio aparelho (quem está sem celular na hora). */

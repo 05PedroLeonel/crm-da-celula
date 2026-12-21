@@ -6,6 +6,7 @@ import {
   CircleCheckBig,
   ClipboardList,
   Download,
+  IdCard,
   Maximize2,
   QrCode as IconeQr,
   Share2,
@@ -29,6 +30,7 @@ import {
   idade,
   linkDeCadastro,
   marcarNoCelulaIn,
+  salvarCadastroDoLider,
   textoDoCadastro,
   type CadastroDaLista,
   type CadastroGuardado,
@@ -36,9 +38,9 @@ import {
   type PedidoCadastro,
 } from "../lib/cadastro.ts";
 import { linkCompartilhar, linkWhats } from "../lib/mensagem.ts";
-import { BATISMOS, diaDaSemana, GRUPOS, hojeISO, horaCurta, proximoDia } from "../lib/modelo.ts";
+import { BATISMOS, diaDaSemana, GRUPOS, grupoValido, hojeISO, horaCurta, lideraACelula, proximoDia, type Grupo } from "../lib/modelo.ts";
 import { caminhoQR, desenharQR, matrizQR, type MatrizQR } from "../lib/qr.ts";
-import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoCelula, FotoPessoa, Opcoes, Secao, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoCelula, FotoPessoa, Opcoes, Secao, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 const VAZIO: FormularioCadastro = { nome: "", apelido: "", celular: "", email: "", nascimento: "", convidou: "", grupo: "", batismo: "" };
@@ -61,9 +63,15 @@ function FormularioDeCadastro({
   fotoInicial,
   rotulo,
   pronto = true,
+  lider = false,
+  grupoFixo = "",
   aoEnviar,
 }: {
   modo: Modo;
+  /** quem lidera a célula: o batismo já vem marcado (todo líder é batizado) */
+  lider?: boolean;
+  /** lado já definido (o do líder vem de quando criou a gestão): aparece marcado e travado */
+  grupoFixo?: Grupo | "";
   inicial?: Partial<FormularioCadastro>;
   /** o que a pessoa escolheu da outra vez (para corrigir) */
   pedidoInicial?: PedidoCadastro;
@@ -73,7 +81,7 @@ function FormularioDeCadastro({
   pronto?: boolean;
   aoEnviar: (f: FormularioCadastro, pedido: PedidoCadastro, foto: string | null) => Promise<unknown>;
 }) {
-  const { v } = useCelula();
+  const { v, avisar } = useCelula();
   const acao = useAcao();
   const [situacao, setSituacao] = useState<"primeira" | "ja-sou" | null>(() =>
     !pedidoInicial || pedidoInicial.tipo === "atualiza" ? null : pedidoInicial.tipo === "novo" && pedidoInicial.primeiraVez ? "primeira" : "ja-sou",
@@ -81,13 +89,13 @@ function FormularioDeCadastro({
   const [escolhido, setEscolhido] = useState<string | null>(() =>
     pedidoInicial?.tipo === "reivindica" && pedidoInicial.id ? pedidoInicial.id : pedidoInicial?.tipo === "novo" && !pedidoInicial.primeiraVez ? "fora" : null,
   );
-  const [f, setF] = useState<FormularioCadastro>({ ...VAZIO, ...inicial });
+  const [f, setF] = useState<FormularioCadastro>({ ...VAZIO, ...inicial, ...(grupoFixo ? { grupo: grupoFixo } : {}) });
   const [foto, setFoto] = useState<string | null>(fotoInicial ?? null);
   const [tentou, setTentou] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const arquivo = useRef<HTMLInputElement>(null);
   const hoje = hojeISO();
-  const erros = new Set(errosDoFormulario(f));
+  const erros = new Set(errosDoFormulario(f, { lider }));
 
   const daLista = [...v.pessoas.entries()]
     .filter(([id, p]) => p.ativo && (CARGOS_DA_LISTA.has(p.cargo) || id === escolhido))
@@ -255,24 +263,43 @@ function FormularioDeCadastro({
           />
           <div className={`campo${tentou && erros.has("grupo") ? " campo-com-erro" : ""}`}>
             <span className="campo-rotulo">{modo === "a-mao" ? "É" : "Você é"}</span>
-            <Opcoes rotulo="Homem ou mulher" valor={f.grupo} mudar={(grupo) => setF((a) => ({ ...a, grupo }))} opcoes={GRUPOS.map((g) => ({ valor: g.id, nome: g.um }))} largo />
+            <Opcoes
+              rotulo="Homem ou mulher"
+              valor={f.grupo}
+              mudar={(grupo) => setF((a) => ({ ...a, grupo }))}
+              opcoes={GRUPOS.map((g) => ({ valor: g.id, nome: g.um }))}
+              trancado={!!grupoFixo}
+              aoTrancado={() => avisar("Já vem do seu lado na célula. Quem muda é o líder, em Configurações.")}
+              largo
+            />
             {tentou && erros.has("grupo") && <span className="campo-erro">Escolha homem ou mulher.</span>}
           </div>
-          <div className={`campo${tentou && erros.has("batismo") ? " campo-com-erro" : ""}`}>
-            <span className="campo-rotulo">{modo === "a-mao" ? "É batizado(a) nas águas?" : "Você é batizado(a) nas águas?"}</span>
-            <Opcoes rotulo="Batismo" valor={f.batismo} mudar={(batismo) => setF((a) => ({ ...a, batismo }))} opcoes={BATISMOS.map((b) => ({ valor: b.id, nome: b.nome }))} largo />
-            {f.batismo === "nao" && (
-              <span className="dica pequena">Para se batizar, o caminho é a Grande Corrida e o Encontro com Deus. Os líderes te ajudam!</span>
-            )}
-            {tentou && erros.has("batismo") && <span className="campo-erro">Escolha uma das opções.</span>}
-          </div>
+          {lider ? (
+            <div className="campo">
+              <span className="campo-rotulo">Você é batizado(a) nas águas?</span>
+              <span className="valor-travado">
+                <Trancado texto="Todo líder já é batizado" /> Sim. Todo líder já é batizado, então isso já vem marcado.
+              </span>
+            </div>
+          ) : (
+            <div className={`campo${tentou && erros.has("batismo") ? " campo-com-erro" : ""}`}>
+              <span className="campo-rotulo">{modo === "a-mao" ? "É batizado(a) nas águas?" : "Você é batizado(a) nas águas?"}</span>
+              <Opcoes rotulo="Batismo" valor={f.batismo} mudar={(batismo) => setF((a) => ({ ...a, batismo }))} opcoes={BATISMOS.map((b) => ({ valor: b.id, nome: b.nome }))} largo />
+              {f.batismo === "nao" && (
+                <span className="dica pequena">Para se batizar, o caminho é a Grande Corrida e o Encontro com Deus. Os líderes te ajudam!</span>
+              )}
+              {tentou && erros.has("batismo") && <span className="campo-erro">Escolha uma das opções.</span>}
+            </div>
+          )}
           {pessoaNova && situacao === "primeira" && (
             <Campo rotulo="Quem te convidou? (opcional)" valor={f.convidou} mudar={mudar("convidou")} max={80} placeholder="Nome de quem te chamou" />
           )}
           <p className="dica cad-privacidade">
             {modo === "a-mao"
               ? "O e-mail e a data de nascimento ficam só com os líderes, para o cadastro no célula.in."
-              : "O e-mail e a data de nascimento vão só para os líderes, para o cadastro no célula.in. O celular vira o seu WhatsApp na célula."}
+              : lider
+                ? "Seus dados ficam no seu perfil e com os líderes. O celular vira o seu WhatsApp na célula."
+                : "O e-mail e a data de nascimento vão só para os líderes, para o cadastro no célula.in. O celular vira o seu WhatsApp na célula."}
           </p>
           {tentou && erros.size > 0 && <p className="erro">Falta preencher: {[...erros].map((x) => ({ nome: "nome", celular: "celular", email: "e-mail", nascimento: "nascimento", grupo: "homem ou mulher", batismo: "batismo" })[x]).join(", ")}.</p>}
           <Botao submit tipo="primario" largo icone={Check} desativado={enviando || !pronto}>
@@ -313,24 +340,84 @@ export function Cadastro() {
     </div>
   );
 
-  if (quem.lider)
+  if (quem.lider) {
+    const outros = (
+      <Cartao>
+        <h2 className="cartao-titulo">Cadastro de quem chega</h2>
+        <p className="dica">Mostre o QR Code para a pessoa escanear com o celular dela, ou cadastre à mão.</p>
+        <div className="botoes">
+          <Botao tipo="primario" icone={IconeQr} onClick={() => ir("/qrcode")}>
+            Mostrar o QR Code
+          </Botao>
+          <Botao icone={ClipboardList} onClick={() => ir("/cadastros")}>
+            Ver os cadastros
+          </Botao>
+        </div>
+      </Cartao>
+    );
+    if (!quem.eu || !quem.pessoa)
+      return (
+        <Tela titulo="Cadastro" voltar={() => ir("/inicio")}>
+          {cabeca}
+          <Cartao>
+            <h2 className="cartao-titulo">Seu cadastro</h2>
+            <p className="dica">Todo mundo faz o cadastro, inclusive os líderes. Primeiro diga quem você é neste aparelho.</p>
+            <Botao tipo="primario" icone={IdCard} onClick={() => ir("/perfil")}>
+              Escolher quem eu sou
+            </Botao>
+          </Cartao>
+          {outros}
+        </Tela>
+      );
+    const eu = quem.eu;
+    const p = quem.pessoa;
+    const meu = cadastroDe(m, eu);
+    const pf = v.perfis.get(eu);
+    const lidera = lideraACelula(p);
+    if (feito)
+      return (
+        <Tela titulo="Meu cadastro" voltar={() => ir("/perfil")}>
+          {cabeca}
+          <Cartao className="cad-pronto">
+            <CircleCheckBig size={44} aria-hidden className="cad-pronto-icone" />
+            <h2>Pronto, {feito}!</h2>
+            <p>Seus dados estão no seu perfil{lidera ? ". Batismo, etapa e cursos de líder já vêm marcados" : ""}.</p>
+            <Botao tipo="primario" largo onClick={() => ir("/perfil")}>
+              Ver meu perfil
+            </Botao>
+            <button type="button" className="link-botao" onClick={() => setFeito(null)}>
+              Corrigir meus dados
+            </button>
+          </Cartao>
+          {outros}
+        </Tela>
+      );
     return (
-      <Tela titulo="Cadastro" voltar={() => ir("/inicio")}>
+      <Tela titulo="Meu cadastro" voltar={() => ir("/perfil")}>
         {cabeca}
-        <Cartao>
-          <h2 className="cartao-titulo">Este aparelho é de líder</h2>
-          <p className="dica">Líderes não precisam se cadastrar. Mostre o QR Code para a pessoa escanear com o celular dela, ou cadastre à mão.</p>
-          <div className="botoes">
-            <Botao tipo="primario" icone={IconeQr} onClick={() => ir("/qrcode")}>
-              Mostrar o QR Code
-            </Botao>
-            <Botao icone={ClipboardList} onClick={() => ir("/cadastros")}>
-              Ver os cadastros
-            </Botao>
-          </div>
-        </Cartao>
+        <p className="cad-lead">
+          Oi, {p.nome.split(" ")[0]}! Todo mundo faz o cadastro, inclusive os líderes.
+          {lidera ? " O que todo líder já tem (batismo, etapa e cursos) vem marcado." : ""}
+        </p>
+        <FormularioDeCadastro
+          key={meu?.t ?? 0}
+          modo="atualiza"
+          lider={lidera}
+          grupoFixo={grupoValido(p.grupo) ? p.grupo : ""}
+          inicial={meu ?? { nome: p.nome, celular: p.whats, grupo: p.grupo ?? "" }}
+          fotoInicial={pf?.foto}
+          rotulo={meu ? "Salvar meus dados" : "Salvar meu cadastro"}
+          aoEnviar={async (f, _pedido, foto) => {
+            salvarCadastroDoLider(m, eu, f);
+            if (foto !== (pf?.foto ?? null)) salvarPerfil(m, { foto });
+            setFeito((f.apelido || f.nome).split(" ")[0]);
+            window.scrollTo({ top: 0 });
+          }}
+        />
+        {outros}
       </Tela>
     );
+  }
 
   if (feito || (pendente && !corrigir)) {
     const valido = m.conviteValido() === true;
@@ -659,18 +746,93 @@ function Dado({ rotulo, valor }: { rotulo: string; valor: string }) {
   );
 }
 
+/** "Sim, na Central"; para quem lidera, "Batizado(a) · líder" quando não disse onde. */
+function textoBatismo(b: CadastroGuardado["batismo"], lidera: boolean): string {
+  const nome = BATISMOS.find((x) => x.id === b)?.nome ?? "";
+  if (lidera && (b === "" || b === "nao")) return "Batizado(a) · todo líder";
+  return nome;
+}
+
+/**
+ * Perfil: os dados do meu cadastro. No aparelho de líder vêm dos líderes; nos outros, do que foi mandado deste
+ * aparelho (o resto fica só com os líderes). Todo mundo faz o cadastro, inclusive os líderes.
+ */
+export function MeusDados() {
+  const { m, quem, ir } = useCelula();
+  if (!quem.eu || !quem.pessoa) return null;
+  const eu = quem.eu;
+  const lidera = lideraACelula(quem.pessoa);
+  const ultimo = A.ler<UltimoEnvio>(`c.${m.celula.id}.cad-dados`);
+  const d: FormularioCadastro | null = quem.lider ? cadastroDe(m, eu) : ultimo && ultimo.id === eu ? ultimo.form : null;
+  const enviado = quem.lider ? !!d : cadastroFeitoAqui(m.celula.id, eu) || !!m.meuCadastro();
+  const anos = d ? idade(d.nascimento) : null;
+  return (
+    <Secao titulo="Meu cadastro" dica={quem.lider ? "Fica com os líderes da célula." : "Fica só com os líderes (e neste aparelho)."}>
+      {d ? (
+        <Cartao>
+          <div className="cad-dados">
+            <Dado rotulo="Nome completo" valor={d.nome} />
+            <Dado rotulo="Celular" valor={d.celular} />
+            <Dado rotulo="E-mail" valor={d.email} />
+            <Dado rotulo="Nascimento" valor={`${dataBR(d.nascimento)}${anos !== null ? ` · ${anos} anos` : ""}`} />
+            {d.grupo && <Dado rotulo="Sexo" valor={GRUPOS.find((g) => g.id === d.grupo)?.um ?? ""} />}
+            {(d.batismo || lidera) && <Dado rotulo="Batismo" valor={textoBatismo(d.batismo, lidera)} />}
+            {d.convidou && <Dado rotulo="Convidou" valor={d.convidou} />}
+          </div>
+          <Botao pequeno icone={IdCard} onClick={() => ir("/cadastro")}>
+            Editar meus dados
+          </Botao>
+        </Cartao>
+      ) : enviado ? (
+        <Cartao onClick={() => ir("/cadastro")}>
+          <div className="linha-item">
+            <div className="linha-icone">
+              <IdCard size={20} aria-hidden />
+              <div>
+                <strong>Dados enviados</strong>
+                <div className="dica">Foram de outro aparelho. Toque para mandar de novo daqui.</div>
+              </div>
+            </div>
+            <Tag cor="verde">Enviado</Tag>
+          </div>
+        </Cartao>
+      ) : (
+        <Cartao className="cartao-espera">
+          <div className="linha-item">
+            <div className="linha-icone">
+              <IdCard size={22} aria-hidden />
+              <div>
+                <strong>Falta o seu cadastro</strong>
+                <div className="dica">
+                  Todo mundo faz, inclusive os líderes: celular, e-mail e nascimento.
+                  {lidera ? " Batismo, etapa e cursos de líder já vêm marcados." : ""}
+                </div>
+              </div>
+            </div>
+            <Tag cor="amarela">Falta</Tag>
+          </div>
+          <Botao tipo="primario" icone={IdCard} onClick={() => ir("/cadastro")}>
+            Fazer meu cadastro
+          </Botao>
+        </Cartao>
+      )}
+    </Secao>
+  );
+}
+
 /** Os dados de um cadastro, prontos para passar para o célula.in. */
 export function DadosDoCadastro({ id, c, comNome = true }: { id: string; c: CadastroGuardado; comNome?: boolean }) {
-  const { m } = useCelula();
+  const { m, v } = useCelula();
   const acao = useAcao();
   const anos = idade(c.nascimento);
+  const lidera = lideraACelula(v.pessoas.get(id));
   return (
     <div className="cad-dados">
       {comNome && <Dado rotulo="Nome" valor={c.nome} />}
       <Dado rotulo="Celular" valor={c.celular} />
       <Dado rotulo="E-mail" valor={c.email} />
       <Dado rotulo="Nascimento" valor={`${dataBR(c.nascimento)}${anos !== null ? ` · ${anos} anos` : ""}`} />
-      {c.batismo && <Dado rotulo="Batismo" valor={BATISMOS.find((b) => b.id === c.batismo)?.nome ?? ""} />}
+      {(c.batismo || lidera) && <Dado rotulo="Batismo" valor={textoBatismo(c.batismo, lidera)} />}
       {c.grupo && <Dado rotulo="Sexo" valor={GRUPOS.find((g) => g.id === c.grupo)?.um ?? ""} />}
       {c.convidou && <Dado rotulo="Convidou" valor={c.convidou} />}
       <div className="botoes-mini cad-acoes">
@@ -807,10 +969,32 @@ export function Cadastros() {
 
 /** Para a ficha da pessoa (líderes): o cadastro dela, se tiver. */
 export function CadastroNaFicha({ id }: { id: string }) {
-  const { m, quem } = useCelula();
+  const { m, quem, ir } = useCelula();
   if (!quem.lider) return null;
   const c = cadastroDe(m, id);
-  if (!c) return null;
+  if (!c)
+    return (
+      <Secao titulo="Cadastro">
+        <Cartao className="cartao-espera">
+          <div className="linha-icone">
+            <IdCard size={22} aria-hidden />
+            <div>
+              <strong>Ainda não fez o cadastro</strong>
+              <div className="dica">
+                {id === quem.eu
+                  ? "Todo mundo faz, inclusive os líderes. Leva um minuto."
+                  : "Todo mundo faz o cadastro. A pessoa completa pelo site dela, em Perfil → Meu cadastro (ou pelo QR Code)."}
+              </div>
+            </div>
+          </div>
+          {id === quem.eu && (
+            <Botao tipo="primario" icone={IdCard} onClick={() => ir("/cadastro")}>
+              Fazer meu cadastro
+            </Botao>
+          )}
+        </Cartao>
+      </Secao>
+    );
   return (
     <Secao titulo="Cadastro" dica={`Mandado ${quandoFoi(c.t)}. Toque num dado para copiar.`}>
       <Cartao>

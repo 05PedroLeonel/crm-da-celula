@@ -36,7 +36,11 @@ function anivDaTela(t: string): string {
 
 export function Pessoas() {
   const { m, v, quem, ir } = useCelula();
-  const faltaCelulaIn = quem.lider ? cadastrosGuardados(m).filter((c) => !c.celulaIn).length : 0;
+  const guardados = quem.lider ? cadastrosGuardados(m) : [];
+  const faltaCelulaIn = guardados.filter((c) => !c.celulaIn).length;
+  // Todo mundo faz o cadastro, inclusive os líderes: quem ainda não fez aparece marcado.
+  const comCadastro = new Set(guardados.map((c) => c.id));
+  const semCadastro = quem.lider ? [...v.pessoas.entries()].filter(([id, p]) => p.ativo && !comCadastro.has(id)).length : 0;
   const [busca, setBusca] = useState("");
   const [nova, setNova] = useState(false);
   const [verInativos, setVerInativos] = useState(false);
@@ -77,9 +81,12 @@ export function Pessoas() {
               <div>
                 <strong>QR Code e cadastros</strong>
                 <div className="dica">
-                  {faltaCelulaIn
-                    ? `${faltaCelulaIn} ${faltaCelulaIn === 1 ? "cadastro" : "cadastros"} para passar para o célula.in`
-                    : "Quem chega escaneia, preenche os dados e já entra"}
+                  {[
+                    semCadastro ? `${semCadastro} ${semCadastro === 1 ? "pessoa ainda sem cadastro" : "pessoas ainda sem cadastro"}` : "",
+                    faltaCelulaIn ? `${faltaCelulaIn} ${faltaCelulaIn === 1 ? "cadastro" : "cadastros"} para passar para o célula.in` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Quem chega escaneia, preenche os dados e já entra"}
                 </div>
               </div>
             </div>
@@ -124,10 +131,11 @@ export function Pessoas() {
                       {fs.length ? fs.join(", ") : "Sem função fixa"}
                       {p.aniv ? ` · 🎂 ${anivParaTela(p.aniv)}` : ""}
                     </div>
-                    {quem.lider && p.cargo !== "visitante" && (!p.whats || !p.chave) && (
+                    {quem.lider && ((p.cargo !== "visitante" && (!p.whats || !p.chave)) || !comCadastro.has(id)) && (
                       <div className="marcas">
-                        {!p.whats && <Tag cor="amarela">sem WhatsApp</Tag>}
-                        {!p.chave && <Tag cor="vermelha">sem link</Tag>}
+                        {!comCadastro.has(id) && <Tag cor="amarela">sem cadastro</Tag>}
+                        {p.cargo !== "visitante" && !p.whats && <Tag cor="amarela">sem WhatsApp</Tag>}
+                        {p.cargo !== "visitante" && !p.chave && <Tag cor="vermelha">sem link</Tag>}
                       </div>
                     )}
                   </div>

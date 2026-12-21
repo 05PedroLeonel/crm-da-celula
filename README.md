@@ -45,6 +45,11 @@ Site: https://05pedroleonel.github.io/crm-da-celula/
 - O aparelho da pessoa cria a chave dela e manda o cadastro **cifrado só para os líderes** (ECDH com a chave dos
   líderes). O primeiro aparelho de líder com o site aberto aceita sozinho: a pessoa entra na lista e os dados vão para
   **Cadastros** (documento só dos líderes), com cada dado para copiar e o **"Já coloquei no célula.in"**.
+- **Todo mundo faz o cadastro, inclusive os líderes.** O Início lembra até a pessoa fazer, e em Pessoas quem falta
+  aparece com "sem cadastro". No aparelho de líder o cadastro grava direto. Para quem lidera, o que todo líder já tem
+  vem marcado e travado: batizado, etapa Enviar e os cursos Grande Corrida, Encontro com Deus e Mova 1 e 2 (o Mova 3
+  continua livre). O lado (homem ou mulher) vem de quando a gestão foi criada. Os dados aparecem em **Perfil → Meu
+  cadastro** e na ficha da pessoa (para os líderes).
 - Quem já entrou manda os dados de novo em **Perfil → Meu cadastro**. Pelo QR Code só dá para "ser" alguém da lista que
   é membro ou visitante; líder, LT, núcleo e braço direito entram pela senha própria.
 - Sem celular na hora: **Cadastrar à mão** na tela de Cadastros.

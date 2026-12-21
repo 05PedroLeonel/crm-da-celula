@@ -6,7 +6,7 @@ import { CARGOS_COM_SENHA, definirSenhaDaPessoa, nomeDeEntrada, registroDe } fro
 import { dataLonga, funcaoPreenchida, hojeISO, nomeCargo, nomesDe, proximaCelula } from "../lib/modelo.ts";
 import { Avatar, Botao, Campo, Cartao, Folha, FotoCelula, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
-import { cadastroFeitoAqui } from "./Cadastro.tsx";
+import { MeusDados } from "./Cadastro.tsx";
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -296,22 +296,7 @@ export function Perfil({ sair }: { sair: () => void }) {
         </Secao>
       )}
 
-      {!quem.lider && p.cargo !== "lider" && p.cargo !== "lt" && (
-        <Secao titulo="Meu cadastro">
-          <Cartao onClick={() => ir("/cadastro")}>
-            <div className="linha-item">
-              <div className="linha-icone">
-                <IdCard size={20} aria-hidden />
-                <div>
-                  <strong>{cadastroFeitoAqui(m.celula.id, eu) ? "Dados enviados" : "Mandar meus dados"}</strong>
-                  <div className="dica">Celular, e-mail e nascimento, só para os líderes (célula.in).</div>
-                </div>
-              </div>
-              {cadastroFeitoAqui(m.celula.id, eu) ? <Tag cor="verde">Enviado</Tag> : <Tag cor="amarela">Falta</Tag>}
-            </div>
-          </Cartao>
-        </Secao>
-      )}
+      <MeusDados />
 
       <Secao titulo="Como entrar em outro aparelho">
         <Cartao>

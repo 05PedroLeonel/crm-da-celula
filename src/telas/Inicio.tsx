@@ -23,7 +23,7 @@ import {
 import { useState } from "react";
 import * as A from "../lib/armazenamento.ts";
 import { abrirSemana } from "../lib/acoes.ts";
-import { cadastrosGuardados } from "../lib/cadastro.ts";
+import { cadastroDe, cadastrosGuardados } from "../lib/cadastro.ts";
 import { registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeAniversario, pendencias } from "../lib/mensagem.ts";
 import {
@@ -34,6 +34,7 @@ import {
   funcaoPreenchida,
   hojeISO,
   horaCurta,
+  lideraACelula,
   nomesDe,
   proximaCelula,
   proximaDataLivre,
@@ -80,7 +81,7 @@ export function Inicio() {
       {!quem.eu && !quem.lider && (m.meuCadastro() ? <CadastroEsperando /> : <SoOlhando />)}
       {quem.lider && <PrimeirosPassos />}
       {quem.lider && <CadastroPeloQr />}
-      {!quem.lider && quem.eu && quem.pessoa && quem.pessoa.cargo !== "lider" && quem.pessoa.cargo !== "lt" && <CompletarCadastro />}
+      {quem.eu && quem.pessoa && <CompletarCadastro />}
 
       {verSemana && (
       <Secao titulo="Próxima célula">
@@ -383,31 +384,24 @@ function CadastroPeloQr() {
 }
 
 /** Membro: lembrete para mandar e-mail, celular e nascimento (some quando manda ou fecha). */
+/** Todo mundo faz o cadastro, inclusive os líderes: o lembrete fica até a pessoa fazer. */
 function CompletarCadastro() {
   const { m, quem, ir } = useCelula();
-  const chave = `c.${m.celula.id}.cad-lembrete-oculto`;
-  const [oculto, setOculto] = useState(() => A.ler<boolean>(chave) === true);
-  if (oculto || cadastroFeitoAqui(m.celula.id, quem.eu) || m.meuCadastro()) return null;
+  const feito = quem.lider ? !!quem.eu && !!cadastroDe(m, quem.eu) : cadastroFeitoAqui(m.celula.id, quem.eu) || !!m.meuCadastro();
+  if (feito) return null;
+  const lidera = lideraACelula(quem.pessoa);
   return (
     <Cartao className="cartao-espera">
-      <div className="linha-item">
-        <div className="linha-icone">
-          <IdCard size={22} aria-hidden />
-          <div>
-            <strong>Complete seu cadastro</strong>
-            <div className="dica">Os líderes precisam do seu e-mail e da data de nascimento para o célula.in.</div>
+      <div className="linha-icone">
+        <IdCard size={22} aria-hidden />
+        <div>
+          <strong>Complete seu cadastro</strong>
+          <div className="dica">
+            {lidera
+              ? "Todo mundo faz, inclusive os líderes: celular, e-mail e nascimento. Batismo, etapa e cursos de líder já vêm marcados."
+              : "Os líderes precisam do seu e-mail e da data de nascimento para o célula.in."}
           </div>
         </div>
-        <Botao
-          pequeno
-          tipo="fantasma"
-          icone={X}
-          titulo="Esconder"
-          onClick={() => {
-            A.gravar(chave, true);
-            setOculto(true);
-          }}
-        />
       </div>
       <Botao tipo="primario" icone={IdCard} onClick={() => ir("/cadastro")}>
         Completar agora

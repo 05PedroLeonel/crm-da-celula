@@ -1,7 +1,19 @@
 // A caminhada de uma pessoa, na ficha dela (só líderes): etapa (ganhar, consolidar, servir, enviar), batismo,
 // cursos da igreja, potencial e o que ela faz na multiplicação. Quem altera é a liderança do lado dela.
 import { salvarCaminhada, salvarPotencial } from "../lib/acoes.ts";
-import { BATISMOS, batizado, ETAPAS, hojeISO, primeiroNome, TRILHA, type Avaliacao, type Caminhada, type StatusCurso } from "../lib/modelo.ts";
+import {
+  BATISMOS,
+  batizado,
+  CURSOS_DE_LIDER,
+  ETAPAS,
+  hojeISO,
+  lideraACelula,
+  primeiroNome,
+  TRILHA,
+  type Avaliacao,
+  type Caminhada,
+  type StatusCurso,
+} from "../lib/modelo.ts";
 import { etapaDe, grupoDaPessoa, ladoDe, liderancaDo, lideresDoLado, podeNoLado } from "../lib/multiplicacao.ts";
 import { Botao, Cartao, Opcoes, Secao, Trancado } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
@@ -41,41 +53,74 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
     { valor: "vai", nome: lid.nova.length ? `Vai com ${nomeDe(lid.nova)}` : "Vai com a nova", cor: "verde" },
   ];
   const ehLider = lid.hoje.includes(id) || lid.nova.includes(id);
+  // Quem lidera a célula já tem o básico: vem marcado e travado (só o Mova 3 continua livre).
+  const lidera = lideraACelula(v.pessoas.get(id));
+  const travadoLider = <Trancado texto="Todo líder já tem: vem marcado" />;
+  const ondeBatizou = BATISMOS.find((b) => b.id === c.batismo && b.id !== "nao");
   return (
     <>
-      <Secao titulo="Caminhada" acao={cadeado} dica={!pode ? `Você vê, mas só ${liderancaDo(lado)} altera.` : undefined}>
+      <Secao
+        titulo="Caminhada"
+        acao={cadeado}
+        dica={
+          lidera
+            ? "Todo líder já é batizado, fez a Grande Corrida, o Encontro com Deus e os Mova 1 e 2. Isso já vem marcado."
+            : !pode
+              ? `Você vê, mas só ${liderancaDo(lado)} altera.`
+              : undefined
+        }
+      >
         <Cartao>
-          <div className="campo">
-            <span className="campo-rotulo">
-              Etapa <TagEtapa etapa={e.etapa} sugerida={e.sugerida} />
-            </span>
-            <Opcoes
-              rotulo="Etapa"
-              valor={c.etapa}
-              mudar={(etapa) => salvar({ etapa })}
-              opcoes={ETAPAS.map((x) => ({ valor: x.id, nome: x.nome, cor: COR_ETAPA[x.id] }))}
-              trancado={!pode}
-              aoTrancado={trancado}
-              largo
-            />
-            <span className="dica pequena">
-              {e.sugerida ? `O site sugere ${def?.nome} (${e.motivo.toLowerCase()}). Toque numa etapa para confirmar.` : def?.texto}
-            </span>
-            {e.sugerida && pode && (
-              <Botao pequeno onClick={() => salvar({ etapa: e.etapa })}>
-                Confirmar {def?.nome}
-              </Botao>
-            )}
-          </div>
-          <div className="campo">
-            <span className="campo-rotulo">Batismo nas águas</span>
-            <Opcoes rotulo="Batismo" valor={c.batismo} mudar={(batismo) => salvar({ batismo })} opcoes={BATISMOS.map((b) => ({ valor: b.id, nome: b.opcao }))} trancado={!pode} aoTrancado={trancado} largo />
-            {faltaBatismo && (
-              <span className="dica pequena">
-                Para batizar: Grande Corrida {c.cursos.gc === "feito" ? "✓" : "(falta)"} e Encontro com Deus {c.cursos.encontro === "feito" ? "✓" : "(falta)"}.
-              </span>
-            )}
-          </div>
+          {lidera ? (
+            <>
+              <div className="campo">
+                <span className="campo-rotulo">
+                  Etapa <TagEtapa etapa="enviar" sugerida={false} />
+                </span>
+                <span className="valor-travado">{travadoLider} Enviar: já lidera a célula.</span>
+              </div>
+              <div className="campo">
+                <span className="campo-rotulo">Batismo nas águas</span>
+                <span className="valor-travado">
+                  {travadoLider} Batizado(a){ondeBatizou ? ` · ${ondeBatizou.opcao.toLowerCase()}` : ""}
+                </span>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="campo">
+                <span className="campo-rotulo">
+                  Etapa <TagEtapa etapa={e.etapa} sugerida={e.sugerida} />
+                </span>
+                <Opcoes
+                  rotulo="Etapa"
+                  valor={c.etapa}
+                  mudar={(etapa) => salvar({ etapa })}
+                  opcoes={ETAPAS.map((x) => ({ valor: x.id, nome: x.nome, cor: COR_ETAPA[x.id] }))}
+                  trancado={!pode}
+                  aoTrancado={trancado}
+                  largo
+                />
+                <span className="dica pequena">
+                  {e.sugerida ? `O site sugere ${def?.nome} (${e.motivo.toLowerCase()}). Toque numa etapa para confirmar.` : def?.texto}
+                </span>
+                {e.sugerida && pode && (
+                  <Botao pequeno onClick={() => salvar({ etapa: e.etapa })}>
+                    Confirmar {def?.nome}
+                  </Botao>
+                )}
+              </div>
+              <div className="campo">
+                <span className="campo-rotulo">Batismo nas águas</span>
+                <Opcoes rotulo="Batismo" valor={c.batismo} mudar={(batismo) => salvar({ batismo })} opcoes={BATISMOS.map((b) => ({ valor: b.id, nome: b.opcao }))} trancado={!pode} aoTrancado={trancado} largo />
+                {faltaBatismo && (
+                  <span className="dica pequena">
+                    Para batizar: Grande Corrida {c.cursos.gc === "feito" ? "✓" : "(falta)"} e Encontro com Deus {c.cursos.encontro === "feito" ? "✓" : "(falta)"}.
+                  </span>
+                )}
+              </div>
+            </>
+          )}
           <div className="campo">
             <span className="campo-rotulo">Cursos</span>
             <div className="cursos-trilha">
@@ -85,14 +130,20 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
                     <strong>{t.nome}</strong>
                     <span className="dica">{t.texto}</span>
                   </div>
-                  <Opcoes
-                    rotulo={t.nome}
-                    valor={c.cursos[t.id] ?? ""}
-                    mudar={(st) => salvar({ cursos: { [t.id]: st } })}
-                    opcoes={CURSO}
-                    trancado={!pode}
-                    aoTrancado={trancado}
-                  />
+                  {lidera && CURSOS_DE_LIDER.includes(t.id) ? (
+                    <span className="chip chip-sel chip-trancado curso-de-lider">
+                      {travadoLider} Feito
+                    </span>
+                  ) : (
+                    <Opcoes
+                      rotulo={t.nome}
+                      valor={c.cursos[t.id] ?? ""}
+                      mudar={(st) => salvar({ cursos: { [t.id]: st } })}
+                      opcoes={CURSO}
+                      trancado={!pode}
+                      aoTrancado={trancado}
+                    />
+                  )}
                 </div>
               ))}
             </div>
@@ -101,18 +152,20 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
       </Secao>
       <Secao titulo="Na multiplicação" acao={cadeado}>
         <Cartao>
-          <div className="campo">
-            <span className="campo-rotulo">Potencial</span>
-            <Opcoes
-              rotulo="Potencial"
-              valor={v.avaliacao(id).potencial}
-              mudar={(p) => void acao(() => salvarPotencial(m, id, p))}
-              opcoes={POTENCIAL}
-              trancado={!pode}
-              aoTrancado={trancado}
-              largo
-            />
-          </div>
+          {!lidera && (
+            <div className="campo">
+              <span className="campo-rotulo">Potencial</span>
+              <Opcoes
+                rotulo="Potencial"
+                valor={v.avaliacao(id).potencial}
+                mudar={(p) => void acao(() => salvarPotencial(m, id, p))}
+                opcoes={POTENCIAL}
+                trancado={!pode}
+                aoTrancado={trancado}
+                largo
+              />
+            </div>
+          )}
           <div className="campo">
             <span className="campo-rotulo">Quando multiplicar</span>
             {ehLider ? (

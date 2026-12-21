@@ -188,7 +188,8 @@ export const BATISMOS: ReadonlyArray<{ id: Batismo; nome: string; opcao: string;
   { id: "nao", nome: "Ainda não", opcao: "Ainda não", curto: "Ainda não batizado" },
 ];
 export const batismoValido = (b: unknown): b is Batismo => b === "central" || b === "outra" || b === "nao";
-export const batizado = (b: Batismo | "") => b === "central" || b === "outra";
+/** "sim" = batizado(a) sem dizer onde: é como a caminhada do líder aparece quando ele não contou o lugar. */
+export const batizado = (b: Batismo | "sim" | "") => b === "central" || b === "outra" || b === "sim";
 
 export type CursoTrilha = "gc" | "encontro" | "mova1" | "mova2" | "mova3";
 /** Os cursos da igreja, na ordem do caminho. Grande Corrida e Encontro com Deus levam ao batismo. */
@@ -204,8 +205,8 @@ export type StatusCurso = "" | "fazendo" | "feito";
 export interface Caminhada {
   /** "" = o líder ainda não confirmou (vale a sugerida) */
   etapa: Etapa | "";
-  /** "" = ainda não sabemos */
-  batismo: Batismo | "";
+  /** "" = ainda não sabemos; "sim" só aparece na visão do líder (batizado, sem dizer onde) */
+  batismo: Batismo | "sim" | "";
   cursos: Partial<Record<CursoTrilha, StatusCurso>>;
   /** na multiplicação: fica nesta célula ou vai com a nova */
   destino: "" | "fica" | "vai";
@@ -225,6 +226,20 @@ export function caminhadaDe(x: unknown): Caminhada {
     cursos,
     destino: c.destino === "fica" || c.destino === "vai" ? c.destino : "",
   };
+}
+
+/**
+ * O que todo líder já tem, e por isso vem marcado (e travado) na caminhada dele: é batizado (para batizar,
+ * fez a Grande Corrida e o Encontro com Deus), fez os Mova 1 e 2 (consolidar e preparar) e já lidera (Enviar).
+ * O Mova 3 é a mais, e continua livre.
+ */
+export const CURSOS_DE_LIDER: readonly CursoTrilha[] = ["gc", "encontro", "mova1", "mova2"];
+export const lideraACelula = (p: { cargo: Cargo } | null | undefined) => p?.cargo === "lider";
+
+export function caminhadaDeLider(c: Caminhada): Caminhada {
+  const cursos: Caminhada["cursos"] = { ...c.cursos };
+  for (const id of CURSOS_DE_LIDER) cursos[id] = "feito";
+  return { ...c, etapa: "enviar", batismo: batizado(c.batismo) ? c.batismo : "sim", cursos };
 }
 
 // ------------------------------------------------------------------ presença (só líderes)
@@ -859,7 +874,8 @@ export function montarVisao(f: Fontes): Visao {
   }
 
   function caminhada(id: string): Caminhada {
-    return caminhadaDe(valor(f.lid, `cam:${id}`));
+    const c = caminhadaDe(valor(f.lid, `cam:${id}`));
+    return lideraACelula(pessoas.get(id)) ? caminhadaDeLider(c) : c;
   }
 
   const anf = valor<Partial<Anfitriao>>(f.lid, "mult:anfitriao");
