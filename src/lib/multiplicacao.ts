@@ -115,9 +115,9 @@ export function marcadaNoLado(pr: Presenca, lado: Lado): boolean {
   return lado === "todos" && (pr.lados.meninos.marcada || pr.lados.meninas.marcada);
 }
 
-/** Semanas que já aconteceram (hoje incluído), da mais nova para a mais velha. */
+/** Células que já aconteceram (hoje incluído), da mais nova para a mais velha. Semanas sem célula ficam de fora. */
 export function semanasPassadas(v: Visao, hoje = hojeISO()) {
-  return v.semanas.filter((s) => s.data <= hoje);
+  return v.semanas.filter((s) => s.data <= hoje && !s.semCelula);
 }
 
 export interface Frequencia {
@@ -200,7 +200,8 @@ export function contarEtapas(v: Visao, ids: string[], hoje = hojeISO()): Record<
 
 /** Presença de Deus numa semana, juntando os lados do filtro ("" = ninguém respondeu). */
 export function deusNaSemana(v: Visao, sid: string, filtro: Filtro): Deus | "" {
-  const lados: Lado[] = filtro === "celula" ? ["meninos", "meninas"] : [filtro];
+  // sem separar, a resposta fica no lado "todos"
+  const lados: Lado[] = !v.separarGrupos ? ["todos"] : filtro === "celula" ? ["meninos", "meninas"] : [filtro];
   const pr = v.presenca(sid);
   const r = lados.map((l) => pr.lados[l].deus).filter((d): d is Deus => !!d);
   if (!r.length) return "";

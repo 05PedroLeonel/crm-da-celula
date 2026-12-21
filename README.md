@@ -128,6 +128,13 @@ Em cada cargo ou função, tabela por tabela, cada ação tem **Não**, **Só o 
    de Deus foi nítida.
 6. Semanas com mais de 7 dias são consolidadas pelo aparelho do líder; as cópias das pessoas são limpas depois.
 
+**Semana sem célula** (Natal, Ano Novo, feriado…): no cabeçalho da semana, "Não vai ter célula" (ou "Não teve
+célula", depois do horário), com o motivo. Dá para marcar também uma data que nem foi aberta (em "Próxima semana") e
+pela tela de presença. A semana fica na lista, mas não conta na presença, na frequência nem nas submetas; o site
+monta o aviso para o grupo com a data da próxima célula, e o Início pula para a próxima célula de verdade. Quem pode
+é quem muda a semana no Painel de acesso; dá para desfazer ("Vai ter célula sim"). A marca fica na chave
+`sc:<semana>` do calendário, separada do índice da semana.
+
 ## Multiplicação (só Líder e LT)
 
 A aba **Multiplicação** (no lugar de Palavras, na barra dos líderes) mostra as **5 submetas** para a célula multiplicar,

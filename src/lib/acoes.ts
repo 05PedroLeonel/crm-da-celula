@@ -271,7 +271,33 @@ export function salvarFuncaoSemana(m: Motor, sid: string, fid: string, f: Funcao
 }
 
 export function apagarSemana(m: Motor, sid: string): void {
-  escreverEm(m, "cal", { [`s:${sid}`]: null });
+  const sc = visaoDe(m).semanas.find((s) => s.id === sid)?.semCelula;
+  escreverEm(m, "cal", { [`s:${sid}`]: null, ...(sc ? { [`sc:${sid}`]: null } : {}) });
+}
+
+/**
+ * Não teve (ou não vai ter) célula nesta semana: Natal, Ano Novo, feriado… A semana fica na lista, mas sai da
+ * presença, da frequência e das submetas. Serve também para uma data que ainda não foi aberta.
+ */
+export function marcarSemCelula(m: Motor, sid: string, motivo: string): void {
+  const v = visaoDe(m);
+  const quem = quemSou(m, v);
+  if (!quem.pode("semana", "editar")) throw new Error("Você não tem acesso para mudar a semana. Quem libera é o líder, no Painel de acesso.");
+  const existe = v.semanas.some((s) => s.id === sid);
+  if (!existe && !quem.pode("semana", "criar")) throw new Error("Você não tem acesso para abrir semanas.");
+  escreverEm(m, "cal", { ...(existe ? {} : { [`s:${sid}`]: { data: sid } }), [`sc:${sid}`]: { motivo: motivo.trim().slice(0, 60) } });
+}
+
+/** Teve (ou vai ter) célula sim: desfaz a marca. Se a semana nunca foi aberta, abre com o padrão. */
+export function desfazerSemCelula(m: Motor, sid: string): void {
+  const v = visaoDe(m);
+  if (!quemSou(m, v).pode("semana", "editar")) throw new Error("Você não tem acesso para mudar a semana. Quem libera é o líder, no Painel de acesso.");
+  escreverEm(m, "cal", { [`sc:${sid}`]: null });
+  const s = v.semana(sid);
+  if (!s.momentos.length && !s.autores.has("cab")) {
+    const cab: CabSemana = { data: s.cab.data, inicio: v.padrao.inicio, fim: v.padrao.fim, local: v.padrao.local, obs: "" };
+    escreverEm(m, `sem:${sid}`, { cab, ...momentosDoPadrao(v.padrao) });
+  }
 }
 
 /**

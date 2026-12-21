@@ -35,22 +35,27 @@ import {
   hojeISO,
   horaCurta,
   nomesDe,
-  proximoDia,
+  proximaCelula,
+  proximaDataLivre,
   quemNaSemana,
+  semCelulaAte,
 } from "../lib/modelo.ts";
 import { Botao, BotaoWhats, Cartao, Secao, Tag, Tela } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { cadastroFeitoAqui } from "./Cadastro.tsx";
 import { filtroInicial, grupoDaPessoa, pendenciasDaMultiplicacao, submetas } from "../lib/multiplicacao.ts";
 import { FotoDaCelula } from "./FotoDaCelula.tsx";
+import { AvisoSemCelula } from "./SemCelula.tsx";
 
 export function Inicio() {
   const { m, v, quem, ir } = useCelula();
   const acao = useAcao();
   const hoje = hojeISO();
-  const proxima = [...v.semanas].filter((s) => s.data >= hoje).sort((a, b) => a.data.localeCompare(b.data))[0];
+  // a próxima célula de verdade: as semanas marcadas sem célula (Natal, Ano Novo…) ficam num aviso antes dela
+  const proxima = proximaCelula(v, hoje);
   const sem = proxima ? v.semana(proxima.id) : null;
-  const dataPadrao = proximoDia(v.padrao.dia, hoje);
+  const dataPadrao = proximaDataLivre(v, hoje);
+  const semCelula = semCelulaAte(v, proxima && proxima.data < dataPadrao ? proxima.data : dataPadrao, hoje);
   const verSemana = quem.pode("semana", "ler");
   const podeAbrir = verSemana && quem.pode("semana", "criar") && !v.semanas.some((s) => s.data === dataPadrao);
   const aniv = aniversariantes(v, hoje, 8);
@@ -79,6 +84,7 @@ export function Inicio() {
 
       {verSemana && (
       <Secao titulo="Próxima célula">
+        <AvisoSemCelula semanas={semCelula} />
         {sem ? (
           <Cartao destaque onClick={() => ir(`/semana/${sem.id}`)}>
             <div className="proxima">

@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { esquecerCelula } from "../lib/acesso.ts";
 import { aulasAssistidas, favoritas, gerarConvite, reduzirFoto, salvarPerfil, semanasServindo, serEstaPessoa } from "../lib/acoes.ts";
 import { CARGOS_COM_SENHA, definirSenhaDaPessoa, nomeDeEntrada, registroDe } from "../lib/gestao.ts";
-import { dataLonga, funcaoPreenchida, hojeISO, nomeCargo, nomesDe } from "../lib/modelo.ts";
+import { dataLonga, funcaoPreenchida, hojeISO, nomeCargo, nomesDe, proximaCelula } from "../lib/modelo.ts";
 import { Avatar, Botao, Campo, Cartao, Folha, FotoCelula, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { cadastroFeitoAqui } from "./Cadastro.tsx";
@@ -99,7 +99,7 @@ export function Perfil({ sair }: { sair: () => void }) {
   const pf = v.perfis.get(eu) ?? {};
   const desde = p.criadoEm ? new Date(p.criadoEm) : null;
   const hoje = hojeISO();
-  const proxima = [...v.semanas].filter((s) => s.data >= hoje).sort((a, b) => a.data.localeCompare(b.data))[0];
+  const proxima = proximaCelula(v, hoje);
   const sem = proxima ? v.semana(proxima.id) : null;
   const minhas = v.funcoes.filter((f) => f.resp.includes(eu));
   const vistas = aulasAssistidas(m);

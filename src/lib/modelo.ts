@@ -98,6 +98,24 @@ export interface FuncaoSemana {
 export interface IndiceSemana {
   data: string;
   consolidada?: boolean;
+  /** na visão: não teve (ou não vai ter) célula nesta semana. Gravado à parte, na chave "sc:<id>" do calendário. */
+  semCelula?: SemCelula;
+}
+
+/** Semana sem célula (Natal, Ano Novo, feriado…): fica na lista, mas não conta na presença nem nas submetas. */
+export interface SemCelula {
+  motivo: string;
+}
+
+/** Motivos mais comuns, para tocar e preencher. */
+export const MOTIVOS_SEM_CELULA = ["Natal", "Ano Novo", "Feriado", "Evento da igreja"] as const;
+
+/** Sugestão pelo dia: Natal (22 a 27/12) e Ano Novo (28/12 a 3/1). */
+export function motivoSugerido(data: string): string {
+  const md = data.slice(5);
+  if (md >= "12-22" && md <= "12-27") return "Natal";
+  if (md >= "12-28" || md <= "01-03") return "Ano Novo";
+  return "";
 }
 
 export interface Evento {
@@ -389,6 +407,23 @@ export function dataLonga(iso: string): string {
   return `${diaDaSemana(iso)}, ${dataCurta(iso)}`;
 }
 
+/** A próxima semana aberta (hoje incluído) que vai ter célula. */
+export function proximaCelula(v: Visao, hoje = hojeISO()): ({ id: string } & IndiceSemana) | undefined {
+  return [...v.semanas].filter((s) => s.data >= hoje && !s.semCelula).sort((a, b) => a.data.localeCompare(b.data))[0];
+}
+
+/** Semanas sem célula de hoje em diante, até a data pedida (sem ela), da mais perto para a mais longe. */
+export function semCelulaAte(v: Visao, ate: string, hoje = hojeISO()): Array<{ id: string } & IndiceSemana> {
+  return [...v.semanas].filter((s) => s.semCelula && s.data >= hoje && s.data < ate).sort((a, b) => a.data.localeCompare(b.data));
+}
+
+/** Próximo dia de célula (no dia do padrão) a partir da data, pulando as semanas marcadas sem célula. */
+export function proximaDataLivre(v: Visao, de = hojeISO()): string {
+  let d = proximoDia(v.padrao.dia, de);
+  for (let i = 0; i < 12 && v.semanas.some((s) => s.data === d && s.semCelula); i++) d = somarDias(d, 7);
+  return d;
+}
+
 /** "20:00" -> "20h", "22:30" -> "22h30" */
 export function horaCurta(h: string): string {
   const m = /^(\d{1,2}):(\d{2})$/.exec(h.trim());
@@ -454,6 +489,8 @@ export interface Fontes {
 export interface SemanaVista {
   id: string;
   cab: CabSemana;
+  /** não teve (ou não vai ter) célula nesta semana */
+  semCelula: SemCelula | null;
   momentos: Array<Momento & { id: string }>;
   funcoes: Map<string, FuncaoSemana>;
   /** quem escreveu por último cada coisa (null = líder) */
@@ -653,6 +690,8 @@ export function montarVisao(f: Fontes): Visao {
       if (novo && typeof novo === "object" && (novo as IndiceSemana).consolidada) return false;
       return ac.pode("semana", acao);
     }
+    // marcar (ou desfazer) que não teve célula é mudar a semana
+    if (chave.startsWith("sc:")) return ac.pode("semana", "editar");
     if (chave.startsWith("e:")) return ac.pode("agenda", acao, acao === "criar" ? undefined : { autor: atual?.criador ?? null });
     if (chave.startsWith("x:")) return ac.pode("ideias", "remover", { autor: chave.slice(2).split(".")[0] });
     return false;
@@ -672,6 +711,11 @@ export function montarVisao(f: Fontes): Visao {
     if (semanas.some((s) => s.id === id)) continue;
     const cab = valor<CabSemana>(d, "cab");
     if (cab?.data) semanas.push({ id, data: cab.data });
+  }
+  // Semanas sem célula: a marca fica numa chave própria ("sc:<id>"), para não mexer no índice da semana.
+  for (const s of semanas) {
+    const sc = cal.get(`sc:${s.id}`)?.e[2] as Partial<SemCelula> | null | undefined;
+    if (sc && typeof sc === "object") s.semCelula = { motivo: typeof sc.motivo === "string" ? sc.motivo.trim().slice(0, 60) : "" };
   }
   semanas.sort((a, b) => b.data.localeCompare(a.data));
   eventos.sort((a, b) => a.data.localeCompare(b.data) || a.hora.localeCompare(b.hora));
@@ -775,7 +819,7 @@ export function montarVisao(f: Fontes): Visao {
       }
     }
     momentos.sort((a, b) => a.ini.localeCompare(b.ini) || a.ordem - b.ordem);
-    return { id, cab, momentos, funcoes: funcoesSem, autores, consolidada: !!indice.get(id)?.consolidada };
+    return { id, cab, semCelula: indice.get(id)?.semCelula ?? null, momentos, funcoes: funcoesSem, autores, consolidada: !!indice.get(id)?.consolidada };
   }
 
   // Presença da semana: cada pessoa tem a marca dela ("pr:<id>") e cada lado anota visitantes, observações e a

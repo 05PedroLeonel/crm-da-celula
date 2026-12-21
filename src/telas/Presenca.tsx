@@ -6,6 +6,7 @@ import { grupoDaPessoa, liderancaDo, ladoDe, marcadaNoLado, podeNoLado } from ".
 import { Botao, Campo, Cartao, FotoPessoa, Opcoes, Secao, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { FolhaSeparar } from "./Multiplicacao.tsx";
+import { BotaoSemCelula, SemanaSemCelula } from "./SemCelula.tsx";
 
 const COR_DEUS = { sim: "verde", parcial: "amarela", nao: "vermelha" } as const;
 const OPCOES_DEUS = DEUS.map((d) => ({ valor: d.id as Deus | "", nome: d.nome, cor: COR_DEUS[d.id] }));
@@ -63,6 +64,13 @@ export function Presenca({ sid }: { sid?: string }) {
         <Vazio>Semana não encontrada.</Vazio>
       </Tela>
     );
+  if (semana.semCelula)
+    return (
+      <Tela titulo="Presença" subtitulo={dataLonga(semana.data)} voltar={() => ir(`/semana/${sid}`)}>
+        <p className="dica">Não precisa marcar a presença desta semana.</p>
+        <SemanaSemCelula s={v.semana(sid)} />
+      </Tela>
+    );
 
   const marcou = (id: string) => (id in estado.marcas ? estado.marcas[id] : salva.presentes.includes(id));
   const alternar = (id: string) => {
@@ -76,7 +84,7 @@ export function Presenca({ sid }: { sid?: string }) {
   const mudarDados = (d: Partial<DadosLado>) => (setMexeu(true), setEstado({ ...estado, dados: { ...estado.dados, ...d } }));
   // Quem faltou nas duas últimas células do lado dela (antes desta).
   const anteriores = (lado: Lado) =>
-    v.semanas.filter((s) => s.data < semana.data && marcadaNoLado(v.presenca(s.id), lado)).slice(0, 2);
+    v.semanas.filter((s) => s.data < semana.data && !s.semCelula && marcadaNoLado(v.presenca(s.id), lado)).slice(0, 2);
   const faltouSeguido = (id: string) => {
     const a = anteriores(ladoDe(v, id));
     return a.length === 2 && a.every((s) => !v.presenca(s.id).presentes.includes(id));
@@ -96,6 +104,9 @@ export function Presenca({ sid }: { sid?: string }) {
         Só os líderes veem esta tela.
         {separar ? " Cada lado marca a sua presença: o outro lado aparece com cadeado." : ""}
       </p>
+      <div className="presenca-sem-celula">
+        <BotaoSemCelula s={v.semana(sid)} />
+      </div>
       {separar && !meu && <EscolherMeuLado />}
 
       {ordem.map((lado) => {

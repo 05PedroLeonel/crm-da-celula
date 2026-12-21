@@ -71,11 +71,11 @@ export const TABELAS: TabelaDef[] = [
     id: "semana",
     nome: "Semana",
     grupo: "Semana",
-    descricao: "O dia da célula: abrir a semana, horário, local e recado.",
+    descricao: "O dia da célula: abrir a semana, horário, local, recado e as semanas sem célula (Natal, feriado…).",
     acoes: [
       ver("Ver a semana"),
       { id: "criar", nome: "Abrir semana nova", niveis: SN },
-      { id: "editar", nome: "Mudar horário, local e recado", niveis: SN },
+      { id: "editar", nome: "Mudar horário, local, recado e marcar sem célula", niveis: SN },
       { id: "remover", nome: "Apagar a semana", niveis: SN },
     ],
   },

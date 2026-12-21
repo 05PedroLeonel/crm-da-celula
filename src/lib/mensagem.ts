@@ -42,6 +42,29 @@ export function mensagemDoGrupo(v: Visao, s: SemanaVista): string {
   return l.join("\n");
 }
 
+/** "na sexta (25/12)", "no sábado (26/12)" */
+function naData(iso: string): string {
+  const dia = diaDaSemana(iso).toLowerCase();
+  return `${dia === "sábado" || dia === "domingo" ? "no" : "na"} ${dia} (${dataCurta(iso)})`;
+}
+
+const PORQUE: Record<string, string> = {
+  natal: " por causa do Natal. Feliz Natal! 🎄",
+  "ano novo": " por causa do Ano Novo. Feliz Ano Novo! 🎆",
+  feriado: " por causa do feriado.",
+  "evento da igreja": " por causa do evento da igreja.",
+};
+
+/** Aviso para o grupo: nesta semana não vai ter célula (e quando é a próxima). */
+export function mensagemSemCelula(s: SemanaVista, proxima: { data: string; inicio: string; local: string } | null): string {
+  const motivo = s.semCelula?.motivo.trim() ?? "";
+  const porque = motivo ? (PORQUE[motivo.toLowerCase()] ?? ` (${motivo}).`) : ".";
+  const l = [`Pessoal, ${naData(s.cab.data)} não vai ter célula${porque}`];
+  if (proxima)
+    l.push("", `A próxima célula é ${naData(proxima.data)}, às ${horaCurta(proxima.inicio)}${proxima.local.trim() ? `, em ${proxima.local.trim()}` : ""}.`);
+  return l.join("\n");
+}
+
 /** O que ainda falta na semana: funções sem ninguém e momentos com linha vazia. */
 export function pendencias(v: Visao, s: SemanaVista): Array<{ tipo: "funcao" | "momento"; id: string; nome: string }> {
   const out: Array<{ tipo: "funcao" | "momento"; id: string; nome: string }> = [];

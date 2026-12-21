@@ -1,4 +1,5 @@
 import {
+  CalendarX,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -59,6 +60,7 @@ import {
 } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { PerguntaDeus } from "./Presenca.tsx";
+import { BotaoSemCelula, FolhaSemCelula, SemanaSemCelula, jaPassou, textoSemCelula } from "./SemCelula.tsx";
 
 export function Semana({ sid }: { sid?: string }) {
   const { v, quem, ir, m } = useCelula();
@@ -107,7 +109,15 @@ export function Semana({ sid }: { sid?: string }) {
   return (
     <Tela
       titulo={dataLonga(s.cab.data)}
-      subtitulo={s.cab.data < hoje ? "Já passou" : s.cab.data === hoje ? "É hoje!" : "Organização da semana"}
+      subtitulo={
+        s.semCelula
+          ? textoSemCelula(jaPassou(s.cab, hoje))
+          : s.cab.data < hoje
+            ? "Já passou"
+            : s.cab.data === hoje
+              ? "É hoje!"
+              : "Organização da semana"
+      }
       acoes={
         <div className="navegar">
           <Botao pequeno tipo="fantasma" icone={ChevronLeft} titulo="Semana anterior" desativado={!anterior} onClick={() => anterior && ir(`/semana/${anterior.id}`)} />
@@ -115,18 +125,24 @@ export function Semana({ sid }: { sid?: string }) {
         </div>
       }
     >
-      <Cabecalho s={s} />
-      <Pendencias s={s} />
-      <Momentos s={s} />
-      <FuncoesDaSemana s={s} />
-      {quem.pode("mensagens", "ler") ? (
-        <WhatsApp s={s} />
+      {s.semCelula ? (
+        <SemanaSemCelula s={s} />
       ) : (
-        <Secao titulo="WhatsApp">
-          <SemAcesso tabela="mensagens" compacto />
-        </Secao>
+        <>
+          <Cabecalho s={s} />
+          <Pendencias s={s} />
+          <Momentos s={s} />
+          <FuncoesDaSemana s={s} />
+          {quem.pode("mensagens", "ler") ? (
+            <WhatsApp s={s} />
+          ) : (
+            <Secao titulo="WhatsApp">
+              <SemAcesso tabela="mensagens" compacto />
+            </Secao>
+          )}
+        </>
       )}
-      {quem.lider && (
+      {quem.lider && !s.semCelula && (
         <Secao titulo="Depois da célula">
           <PerguntaDeus sid={s.id} />
           <div className="botoes">
@@ -168,6 +184,9 @@ function Cabecalho({ s }: { s: SemanaVista }) {
             <MapPin size={16} aria-hidden /> {s.cab.local || "Local a definir"}
           </span>
           {s.cab.obs && <span className="dica">{s.cab.obs}</span>}
+          <span className="cab-sem-celula">
+            <BotaoSemCelula s={s} claro />
+          </span>
         </div>
         {quem.pode("semana", "editar") ? (
           <Botao
@@ -636,24 +655,29 @@ function ApagarSemana({ aoApagar }: { aoApagar: () => void }) {
 }
 
 function AbrirOutra() {
-  const { m, v, ir } = useCelula();
+  const { m, v, ir, quem } = useCelula();
   const acao = useAcao();
   const ultima = [...v.semanas].sort((a, b) => b.data.localeCompare(a.data))[0];
   const sugestao = ultima ? proximoDia(v.padrao.dia, somarDias(ultima.data, 1)) : proximoDia(v.padrao.dia);
   const [data, setData] = useState(sugestao);
+  const [semCelula, setSemCelula] = useState(false);
+  const livre = dataValida(data) && !v.semanas.some((x) => x.id === data);
   return (
     <Secao titulo="Próxima semana">
       <Cartao>
         <Campo rotulo="Data" tipo="date" valor={data} mudar={setData} />
-        <Botao
-          icone={Plus}
-          largo
-          desativado={!dataValida(data) || v.semanas.some((x) => x.id === data)}
-          onClick={() => acao(() => ir(`/semana/${abrirSemana(m, data)}`), "Semana aberta")}
-        >
+        <Botao icone={Plus} largo desativado={!livre} onClick={() => acao(() => ir(`/semana/${abrirSemana(m, data)}`), "Semana aberta")}>
           Abrir semana de {dataValida(data) ? dataLonga(data).toLowerCase() : "…"}
         </Botao>
+        {quem.pode("semana", "editar") && (
+          <Botao icone={CalendarX} tipo="fantasma" largo desativado={!livre} onClick={() => setSemCelula(true)}>
+            {textoSemCelula(jaPassou({ data, inicio: v.padrao.inicio }))} nesse dia
+          </Botao>
+        )}
       </Cartao>
+      {semCelula && livre && (
+        <FolhaSemCelula sid={data} data={data} inicio={v.padrao.inicio} fechar={() => setSemCelula(false)} depois={() => ir(`/semana/${data}`)} />
+      )}
     </Secao>
   );
 }

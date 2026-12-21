@@ -928,6 +928,7 @@ form .botao-largo {
   max-width: 640px;
   max-height: 92dvh;
   background: var(--fundo);
+  color: var(--tinta);
   border-radius: 20px 20px 0 0;
   display: flex;
   flex-direction: column;
@@ -4178,4 +4179,122 @@ p.dica .trancado svg {
 }
 .submeta-li-falta > svg {
   color: #d48a14;
+}
+
+/* Semana sem célula (Natal, Ano Novo, feriado…) */
+.botao-sem-celula {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--linha-forte);
+  background: var(--papel);
+  color: var(--tinta-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.botao-sem-celula-claro {
+  border-color: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.cab-info > .cab-sem-celula {
+  margin-top: 6px;
+}
+.cab-info > .cab-sem-celula:empty {
+  display: none;
+}
+.presenca-sem-celula:empty {
+  display: none;
+}
+.sem-celula {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-left: 5px solid var(--sol);
+}
+.sem-celula .dica {
+  margin: 0;
+}
+.sem-celula-topo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sem-celula-icone {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--sol-claro);
+  color: var(--amarelo);
+}
+.sem-celula-topo > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sem-celula-topo strong {
+  font-size: 20px;
+  line-height: 1.2;
+}
+.sem-celula-topo span {
+  color: var(--tinta-2);
+  font-size: 15px;
+}
+.sem-celula .botoes .botao > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.aviso-sem-celula {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  margin-bottom: 10px;
+  background: var(--sol-claro);
+  border-color: #f3d29b;
+}
+.linha-sem-celula {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 16px;
+  border: 0;
+  background: none;
+  color: var(--amarelo);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.linha-sem-celula + .linha-sem-celula {
+  border-top: 1px solid #f3d29b;
+}
+.linha-sem-celula > span {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.linha-sem-celula strong {
+  color: #5c3b00;
+  font-size: 15px;
+}
+.linha-sem-celula .dica {
+  color: var(--amarelo);
+}
+
+/* Folha aberta de dentro de um cartão escuro (ex.: o cabeçalho da semana): volta às cores normais */
+.folha .dica {
+  color: var(--tinta-2);
+}
+.folha .botao-fantasma {
+  color: var(--marinho-2);
 }

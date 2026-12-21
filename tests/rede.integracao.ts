@@ -161,6 +161,23 @@ try {
   await new Promise((r) => setTimeout(r, 1_500));
   assert.equal(Acoes.visaoDe(lider).semana(SID).funcoes.get("lanche")?.quem, "Karine", "continua lá pelo doc da semana");
 
+  // Semana sem célula: a Bia (núcleo) marca o Natal, a Karine (membro) não pode, e a marca não desfaz a consolidação.
+  assert.throws(() => Acoes.marcarSemCelula(karine, SID, "Folga"), /não tem acesso/);
+  Acoes.marcarSemCelula(bia, SID, "Natal");
+  await bia.publicarPendentes();
+  await esperar("líder vê a semana sem célula, ainda consolidada", () => {
+    const s = Acoes.visaoDe(lider).semanas.find((x) => x.id === SID);
+    return s?.semCelula?.motivo === "Natal" && s.consolidada === true;
+  });
+  await esperar("Karine também vê que não teve célula", () => Acoes.visaoDe(karine).semana(SID).semCelula?.motivo === "Natal");
+  Acoes.desfazerSemCelula(bia, SID);
+  await bia.publicarPendentes();
+  await esperar("líder vê desfeito", () => Acoes.visaoDe(lider).semana(SID).semCelula === null);
+  // Uma data que nem foi aberta: o líder marca o Ano Novo direto.
+  Acoes.marcarSemCelula(lider, "2027-01-01", "Ano Novo");
+  await lider.publicarPendentes();
+  await esperar("Bia vê o Ano Novo na lista", () => Acoes.visaoDe(bia).semanas.find((x) => x.id === "2027-01-01")?.semCelula?.motivo === "Ano Novo");
+
   log("TUDO CERTO");
 } finally {
   // Apaga a célula de teste dos relays.
