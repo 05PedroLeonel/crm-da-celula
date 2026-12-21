@@ -273,6 +273,21 @@ test("senhas de líder do site: pessoal, geral e validade nos acessos", async ()
   assert.equal(await conferirSenhaLider(arq, ""), null);
   assert.ok(!arquivoLideresValido({ ...arq, it: 10 }), "iterações fora do limite");
 
+  // Senha nova acrescentada sem as outras: os cofres antigos ficam iguais e todas continuam valendo.
+  const { acrescentarLideres } = await import("../src/lib/porteiro.ts");
+  const mais = await acrescentarLideres(arq, [
+    { senha: "Carla-Lider-13", tipo: "pessoal" },
+    { senha: "betolider-2", tipo: "pessoal" },
+  ]);
+  assert.equal(mais.novas, 1, "a que já valia fica de fora");
+  assert.equal(mais.arquivo.cofres.length, 4);
+  assert.equal(mais.arquivo.sal, arq.sal);
+  assert.ok(arq.cofres.every((c) => mais.arquivo.cofres.includes(c)), "os cofres antigos continuam os mesmos");
+  assert.equal(await conferirSenhaLider(mais.arquivo, "Carla-Lider-13"), "pessoal");
+  assert.equal(await conferirSenhaLider(mais.arquivo, "Ana Lider-1"), "pessoal");
+  assert.equal(await conferirSenhaLider(mais.arquivo, "Geral da Rede"), "geral");
+  assert.equal(await conferirSenhaLider(mais.arquivo, "Carla-Lider-14"), null);
+
   // Acesso de gestão temporária: abre com a validade; vencido, a busca diz que expirou.
   const g = await criarGenese("Teste", ["senha-1234"], { iteracoes: 100_000 });
   const a = await chaveDeAcesso("Teste", "Ana", "senha-1234", 1_000);

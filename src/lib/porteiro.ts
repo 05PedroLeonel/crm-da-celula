@@ -47,6 +47,29 @@ export async function fecharLideres(
   return { formato: "lideres-1", sal: b64u(sal), it, cofres };
 }
 
+/**
+ * Acrescenta senhas a um arquivo que já existe, com o mesmo sal e as mesmas iterações: os cofres que já estão lá
+ * continuam iguais (não precisa das outras senhas). Senha que já vale fica de fora. O cofre novo entra numa
+ * posição sorteada.
+ */
+export async function acrescentarLideres(
+  arquivo: ArquivoLideres,
+  senhas: Array<{ senha: string; tipo: TipoSenhaLider }>,
+): Promise<{ arquivo: ArquivoLideres; novas: number }> {
+  const sal = deB64u(arquivo.sal);
+  const cofres = [...arquivo.cofres];
+  let novas = 0;
+  for (const s of senhas) {
+    if (!normalizarSenha(s.senha)) continue;
+    if (await conferirSenhaLider({ ...arquivo, cofres }, s.senha)) continue;
+    const chave = await chaveDaSenha(s.senha, sal, arquivo.it);
+    const cofre = await C.cifrar(chave, utf8(JSON.stringify({ tipo: s.tipo })), AAD);
+    cofres.splice(C.aleatorio(1)[0] % (cofres.length + 1), 0, cofre);
+    novas++;
+  }
+  return { arquivo: { ...arquivo, cofres }, novas };
+}
+
 export function arquivoLideresValido(x: unknown): x is ArquivoLideres {
   const a = x as ArquivoLideres;
   return (

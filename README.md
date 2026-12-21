@@ -192,5 +192,7 @@ npm run build
 - Senhas de líder do site (liberam o Criar): `node scripts/senhas-lideres.ts < senhas.txt`, uma senha por linha (as
   que começam com `geral:` são senhas gerais). Regrava `public/lideres.json` inteiro: mande sempre a lista completa.
   Os cofres usam o mesmo sal, então a conferência deriva a senha uma vez só.
+- Senha de líder nova, sem mexer nas outras: `node scripts/adicionar-senha-lider.ts < novas.txt` (só as novas, uma por
+  linha). Usa o mesmo sal e as mesmas iterações; os cofres que já estavam lá continuam iguais.
 - Publicação: a cada push na `main`, o GitHub Actions roda os testes, compila e publica no GitHub Pages.
 - Cópia de segurança: Configurações → Baixar cópia (arquivo criptografado). Guarde uma vez por mês.
