@@ -1,7 +1,7 @@
 // Multiplicação: a visão do líder para pensar no futuro da célula. As 5 submetas (anfitrião, presença de Deus,
 // líder em treinamento, membros novos e data), a etapa de cada pessoa (ganhar, consolidar, servir, enviar) e o
 // planejamento da célula nova, tudo ligado ao que a célula já preenche no site. Só líderes.
-import { ChevronRight, Circle, CircleAlert, CircleCheck, CircleDot, Minus, Plus } from "lucide-react";
+import { CalendarDays, ChevronRight, Circle, CircleAlert, CircleCheck, Flame, House, Info, Minus, Plus, UserPlus, UserRoundCheck, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { definirGrupo, salvarAnfitriao, salvarCaminhada, salvarDataDeMultiplicacao, salvarMeta, salvarPotencial } from "../lib/acoes.ts";
 import {
@@ -29,6 +29,7 @@ import {
   contarEtapas,
   dataBR,
   deusNaSemana,
+  divisao,
   etapaDe,
   filtroInicial,
   frequencia,
@@ -39,6 +40,7 @@ import {
   ltsDo,
   metaDo,
   novosDo,
+  oLtDo,
   pendenciasDaMultiplicacao,
   pessoasDo,
   podeNoLado,
@@ -46,6 +48,8 @@ import {
   semanasPassadas,
   submetas,
   type Filtro,
+  type ItemSubmeta,
+  type LadoDivisao,
   type Submeta,
   type SubmetaId,
 } from "../lib/multiplicacao.ts";
@@ -83,14 +87,10 @@ export function Multiplicacao() {
   const hoje = hojeISO();
   const f: Filtro = v.separarGrupos ? (filtro === "todos" ? "celula" : filtro) : "todos";
   const sm = submetas(v, f, hoje);
-  const prontas = sm.filter((s) => s.status === "pronta").length;
-  const faltam = sm.filter((s) => s.status !== "pronta").map((s) => s.nome.toLowerCase().replace("deus", "Deus"));
   const pend = pendenciasDaMultiplicacao(v, meu, f, hoje);
   const ids = pessoasDo(v, f).filter((id) => contaNaMeta(v, id));
   const etapas = contarEtapas(v, ids, hoje);
   const pot = (tipo: "lt" | "anfitriao") => ids.filter((id) => v.avaliacao(id).potencial === tipo);
-  const destinos = { fica: 0, vai: 0, "": 0 };
-  for (const id of ids) destinos[v.caminhada(id).destino]++;
   const mult = v.multiplicacao;
   const abrirPendencia = (alvo: string) => (alvo.startsWith("folha:") ? setFolha(alvo === "folha:pessoas" ? "sugeridas" : (alvo.slice(6) as FolhaAberta)) : ir(alvo));
 
@@ -108,32 +108,11 @@ export function Multiplicacao() {
         </div>
       )}
 
-      <Cartao className="mult-resumo">
-        <div className="mult-numero">
-          <strong>
-            {prontas} de {sm.length}
-          </strong>
-          <span>submetas prontas{f !== "celula" && f !== "todos" ? ` · ${nomeLado(f).toLowerCase()}` : ""}</span>
-        </div>
-        <div className="mult-barra" role="img" aria-label={`${prontas} de ${sm.length} submetas prontas`}>
-          {sm.map((s) => (
-            <span key={s.id} className={`mult-barra-${s.status}`} />
-          ))}
-        </div>
-        <p className="dica">
-          {prontas === sm.length
-            ? "As 5 submetas estão prontas: hora de conversar com o supervisor sobre a multiplicação!"
-            : `Falta: ${juntarNomes(faltam)}.`}
-        </p>
-      </Cartao>
+      <ResumoSubmetas sm={sm} lado={f} />
 
-      <Secao titulo="As 5 submetas">
-        <div className="passos">
-          {sm.map((s) => (
-            <LinhaSubmeta key={s.id} s={s} mostrarGeral={v.separarGrupos && f !== "celula"} onClick={() => setFolha(s.id)} />
-          ))}
-        </div>
-      </Secao>
+      {sm.map((x, n) => (
+        <CartaoSubmeta key={x.id} n={n + 1} s={x} filtro={f} mostrarGeral={v.separarGrupos && f !== "celula"} abrir={() => setFolha(x.id === "lt" && x.acao === "Marcar futuro LT" ? "pot:lt" : x.id)} />
+      ))}
 
       {pend.length > 0 && (
         <Secao titulo="Para fazer">
@@ -168,18 +147,19 @@ export function Multiplicacao() {
       <Secao titulo="Planejamento" dica={v.separarGrupos ? "Cada lado planeja o seu: o outro lado aparece com cadeado." : undefined}>
         <div className="lista">
           <CartaoPlano titulo="Futuro LT" ids={pot("lt")} vazio="Ninguém marcado ainda" onClick={() => setFolha("pot:lt")} />
-          <CartaoPlano titulo="Futuro anfitrião" ids={pot("anfitriao")} vazio="Ninguém marcado ainda" onClick={() => setFolha("pot:anfitriao")} />
+          <CartaoPlano
+            titulo="Futuro anfitrião"
+            ids={pot("anfitriao")}
+            vazio="Ninguém marcado ainda"
+            extra={mult.anfitriao.pessoa || mult.anfitriao.nome ? `Escolhido: ${mult.anfitriao.pessoa ? (v.pessoas.get(mult.anfitriao.pessoa)?.nome ?? mult.anfitriao.nome) : mult.anfitriao.nome}` : undefined}
+            onClick={() => setFolha("pot:anfitriao")}
+          />
           <Cartao onClick={() => setFolha("divisao")}>
             <div className="linha-item">
-              <div>
-                <strong>Divisão da célula</strong>
-                <div className="dica">
-                  Fica: {destinos.fica} · Vai com a nova: {destinos.vai}
-                  {destinos[""] ? ` · a definir: ${destinos[""]}` : ""}
-                </div>
-              </div>
+              <strong>Divisão da célula</strong>
               <ChevronRight size={18} aria-hidden className="menu-seta" />
             </div>
+            <ResumoDivisao div={divisao(v, f)} />
           </Cartao>
         </div>
       </Secao>
@@ -204,26 +184,174 @@ export function Multiplicacao() {
       {folha?.startsWith("etapa:") && <FolhaEtapa filtro={f} etapa={folha.slice(6) as Etapa} fechar={() => setFolha(null)} />}
       {folha === "sugeridas" && <FolhaEtapa filtro={f} fechar={() => setFolha(null)} />}
       {(folha === "pot:lt" || folha === "pot:anfitriao") && <FolhaPotencial filtro={f} tipo={folha.slice(4) as "lt" | "anfitriao"} fechar={() => setFolha(null)} />}
-      {folha === "divisao" && <FolhaDivisao filtro={f} fechar={() => setFolha(null)} />}
+      {folha === "divisao" && <FolhaDivisao filtro={f} fechar={() => setFolha(null)} abrirPotencial={() => setFolha("pot:lt")} />}
       {folha === "separar" && <FolhaSeparar fechar={() => setFolha(null)} />}
     </Tela>
   );
 }
 
-function LinhaSubmeta({ s, mostrarGeral, onClick }: { s: Submeta; mostrarGeral: boolean; onClick: () => void }) {
-  const Icone = s.status === "pronta" ? CircleCheck : s.status === "andando" ? CircleDot : Circle;
+const ICONE_SUBMETA: Record<SubmetaId, LucideIcon> = { anfitriao: House, deus: Flame, lt: UserRoundCheck, membros: UserPlus, data: CalendarDays };
+
+/** As 5 submetas de relance: verde quando está pronta, amarela quando falta algo. Toque leva ao cartão. */
+export function ResumoSubmetas({ sm, lado }: { sm: Submeta[]; lado: Filtro }) {
+  const prontas = sm.filter((s) => s.status === "pronta").length;
   return (
-    <button type="button" className={`passo submeta submeta-${s.status}${s.status === "pronta" ? " passo-feito" : ""}`} onClick={onClick}>
-      <Icone size={22} aria-hidden className="passo-icone" />
-      <span className="passo-texto">
+    <Cartao className="mult-resumo">
+      <div className="mult-numero">
         <strong>
-          {s.nome}
-          {mostrarGeral && s.geral && <span className="submeta-geral">célula toda</span>}
+          {prontas} de {sm.length}
         </strong>
-        <span>{s.texto}</span>
-      </span>
-      <ChevronRight size={18} aria-hidden className="menu-seta" />
-    </button>
+        <span>submetas prontas{lado === "meninos" || lado === "meninas" ? ` · ${lado}` : ""}</span>
+      </div>
+      <div className="submetas-resumo">
+        {sm.map((s) => {
+          const ok = s.status === "pronta";
+          return (
+            <button
+              key={s.id}
+              type="button"
+              className={`submeta-mini ${ok ? "submeta-mini-ok" : "submeta-mini-falta"}`}
+              onClick={() => document.getElementById(`submeta-${s.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+            >
+              {ok ? <CircleCheck size={20} aria-hidden /> : <Circle size={20} aria-hidden />}
+              <span>{s.curto}</span>
+              <span className="sr-only">{ok ? "pronta" : "incompleta"}</span>
+            </button>
+          );
+        })}
+      </div>
+      <p className="dica">
+        {prontas === sm.length
+          ? "As 5 submetas estão prontas: hora de conversar com o supervisor sobre a multiplicação!"
+          : `Incompletas: ${juntarNomes(sm.filter((s) => s.status !== "pronta").map((s) => s.nome.toLowerCase().replace("deus", "Deus")))}.`}
+      </p>
+    </Cartao>
+  );
+}
+
+/** Uma submeta: o que é, o que já tem, o que falta e o botão para resolver. */
+function CartaoSubmeta({ n, s, filtro, mostrarGeral, abrir }: { n: number; s: Submeta; filtro: Filtro; mostrarGeral: boolean; abrir: () => void }) {
+  const ok = s.status === "pronta";
+  const Icone = ICONE_SUBMETA[s.id];
+  // itens agrupados por lado (na célula toda, meninos e meninas separados)
+  const grupos: Array<{ lado?: Lado; itens: ItemSubmeta[] }> = [];
+  for (const it of s.itens) {
+    const g = grupos.find((x) => x.lado === it.lado);
+    if (g) g.itens.push(it);
+    else grupos.push({ lado: it.lado, itens: [it] });
+  }
+  const varios = grupos.filter((g) => g.lado && g.lado !== "todos").length > 1;
+  return (
+    <section id={`submeta-${s.id}`} className={`submeta-cartao ${ok ? "submeta-cartao-ok" : "submeta-cartao-falta"}`} aria-label={`Submeta ${n}: ${s.nome}`}>
+      <div className="submeta-topo">
+        <span className="submeta-num" aria-hidden>
+          <Icone size={20} />
+        </span>
+        <div className="cresce">
+          <span className="submeta-n">Submeta {n}</span>
+          <h3>{s.nome}</h3>
+        </div>
+        <span className={`submeta-selo ${ok ? "submeta-selo-ok" : "submeta-selo-falta"}`}>
+          {ok ? <CircleCheck size={15} aria-hidden /> : <CircleAlert size={15} aria-hidden />}
+          {ok ? "Pronta" : "Incompleta"}
+        </span>
+      </div>
+      <p className="submeta-sobre">
+        {s.sobre}
+        {mostrarGeral && s.geral && s.id !== "data" ? " Vale para a célula toda." : ""}
+      </p>
+      {s.id === "deus" && <UltimasCelulas filtro={filtro} />}
+      {grupos.map((g, i) => (
+        <div key={i} className="submeta-grupo">
+          {varios && g.lado && g.lado !== "todos" && <span className="submeta-lado">{nomeLado(g.lado)}</span>}
+          {varios && g.lado === undefined && <span className="submeta-lado">Célula toda</span>}
+          <ul className="submeta-itens">
+            {g.itens.map((it, k) => (
+              <li key={k} className={it.info ? "item-info" : it.ok ? "item-ok" : "item-falta"}>
+                {it.info ? <Info size={17} aria-hidden /> : it.ok ? <CircleCheck size={17} aria-hidden /> : <Circle size={17} aria-hidden />}
+                <span>
+                  <strong>{it.texto}</strong>
+                  {it.detalhe && <span className="item-detalhe">{it.detalhe}</span>}
+                </span>
+                <span className="sr-only">{it.info ? "" : it.ok ? "feito" : "falta"}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {!ok && (
+        <p className="submeta-falta">
+          <strong>Falta:</strong> {s.falta}
+        </p>
+      )}
+      <Botao pequeno onClick={abrir}>
+        {s.acao}
+        <ChevronRight size={16} aria-hidden />
+      </Botao>
+    </section>
+  );
+}
+
+/** As últimas 4 células e se a presença de Deus foi nítida em cada uma. */
+function UltimasCelulas({ filtro }: { filtro: Filtro }) {
+  const { v, ir } = useCelula();
+  const ult = semanasPassadas(v).slice(0, 4).reverse();
+  if (!ult.length) return null;
+  return (
+    <div className="ultimas-celulas" aria-label="Últimas células">
+      {ult.map((s) => {
+        const d = deusNaSemana(v, s.id, filtro);
+        return (
+          <button key={s.id} type="button" className={`ultima-celula${d ? ` ultima-${COR_DEUS[d]}` : ""}`} onClick={() => ir(`/presenca/${s.id}`)}>
+            <span>{dataCurta(s.data).replace(/^\w+, /, "")}</span>
+            <strong>{d ? NOME_DEUS[d] : "Responder"}</strong>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Célula de hoje × célula nova: quem lidera cada uma e quantos vão para cada lado. */
+function ResumoDivisao({ div }: { div: LadoDivisao[] }) {
+  const { v } = useCelula();
+  const nomes = (ids: string[]) => juntarNomes(ids.map((id) => primeiroNome(v.pessoas.get(id)?.nome ?? "")));
+  const comLado = div.filter((d) => d.lado !== "todos" || !v.separarGrupos);
+  const hoje = comLado.flatMap((d) => d.hoje);
+  const novaCom = comLado.filter((d) => d.nova.length).map((d) => `${nomes(d.nova)}${d.novaFutura ? " (futuro LT)" : ""}`);
+  const semLt = comLado.filter((d) => !d.nova.length).map((d) => oLtDo(d.lado));
+  const ficam = div.reduce((n, d) => n + d.ficam.length, 0);
+  const vao = div.reduce((n, d) => n + d.vao.length, 0);
+  const aDefinir = div.reduce((n, d) => n + d.aDefinir.length, 0);
+  const a = v.multiplicacao.anfitriao;
+  const casa = a.pessoa ? primeiroNome(v.pessoas.get(a.pessoa)?.nome ?? "") : primeiroNome(a.nome);
+  const faltaLt = semLt.length > 0;
+  return (
+    <div className="divisao-bloco">
+      <div className="divisao-resumo">
+        <div>
+          <span className="dr-rotulo">Célula de hoje</span>
+          <strong>
+            {ficam} {ficam === 1 ? "pessoa" : "pessoas"}
+          </strong>
+          <span>com {hoje.length ? nomes(hoje) : "os líderes de hoje"}</span>
+        </div>
+        <div className={faltaLt ? "dr-falta" : undefined}>
+          <span className="dr-rotulo">Célula nova</span>
+          <strong>
+            {vao} {vao === 1 ? "pessoa" : "pessoas"}
+          </strong>
+          {novaCom.length > 0 && <span>com {novaCom.join(" e ")}</span>}
+          {casa && <span>na casa de {casa}</span>}
+          {faltaLt && <span className="dr-aviso">Falta {juntarNomes(semLt)}</span>}
+        </div>
+      </div>
+      {aDefinir > 0 && (
+        <p className="dica">
+          {aDefinir} {aDefinir === 1 ? "pessoa ainda sem destino" : "pessoas ainda sem destino"}.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -244,13 +372,14 @@ function BarraEtapas({ v, etapas }: { v: Visao; etapas: Record<Etapa, string[]> 
   );
 }
 
-function CartaoPlano({ titulo, ids, vazio, onClick }: { titulo: string; ids: string[]; vazio: string; onClick: () => void }) {
+function CartaoPlano({ titulo, ids, vazio, extra, onClick }: { titulo: string; ids: string[]; vazio: string; extra?: string; onClick: () => void }) {
   const { v } = useCelula();
   return (
     <Cartao onClick={onClick}>
       <div className="linha-item">
         <div className="cresce">
           <strong>{titulo}</strong>
+          {extra && <div className="dica">{extra}</div>}
           {ids.length ? (
             <div className="mini-pessoas">
               {ids.map((id) => (
@@ -261,7 +390,7 @@ function CartaoPlano({ titulo, ids, vazio, onClick }: { titulo: string; ids: str
               ))}
             </div>
           ) : (
-            <div className="dica">{vazio}</div>
+            !extra && <div className="dica">{vazio}</div>
           )}
         </div>
         <ChevronRight size={18} aria-hidden className="menu-seta" />
@@ -677,62 +806,93 @@ function FolhaPotencial({ filtro, tipo, fechar }: { filtro: Filtro; tipo: "lt" |
   );
 }
 
-function FolhaDivisao({ filtro, fechar }: { filtro: Filtro; fechar: () => void }) {
+function FolhaDivisao({ filtro, fechar, abrirPotencial }: { filtro: Filtro; fechar: () => void; abrirPotencial: () => void }) {
   const { m, v, quem, avisar } = useCelula();
   const acao = useAcao();
   const hoje = hojeISO();
   const meu = grupoDaPessoa(quem.pessoa);
-  const ids = pessoasDo(v, filtro).filter((id) => contaNaMeta(v, id));
-  const vao = ids.filter((id) => v.caminhada(id).destino === "vai");
-  const ficam = ids.filter((id) => v.caminhada(id).destino === "fica");
-  const fortes = (xs: string[]) => xs.filter((id) => ["servir", "enviar"].includes(etapaDe(v, id, hoje).etapa)).length;
-  const OPC = [
-    { valor: "" as const, nome: "A definir", cor: "neutra" as const },
-    { valor: "fica" as const, nome: "Fica", cor: "azul" as const },
-    { valor: "vai" as const, nome: "Vai", cor: "verde" as const },
-  ];
+  const div = divisao(v, filtro);
+  const nome = (id: string) => primeiroNome(v.pessoas.get(id)?.nome ?? "");
+  const nomes = (ids: string[]) => juntarNomes(ids.map(nome));
+  const a = v.multiplicacao.anfitriao;
+  const casa = a.pessoa ? v.pessoas.get(a.pessoa)?.nome : a.nome;
   return (
     <Folha titulo="Divisão da célula" fechar={fechar} rodape={<Botao largo onClick={fechar}>Pronto</Botao>}>
       <p className="dica">
-        Quem fica nesta célula e quem vai com a nova. Equilibre: quem está em Servir e Enviar ajuda cada célula a começar forte.
+        Quando a célula multiplicar, quem fica continua com os líderes de hoje. Quem vai forma a célula nova com o LT{casa ? `, na casa de ${primeiroNome(casa)}` : ""}.
       </p>
-      <div className="divisao-resumo">
-        <div>
-          <strong>{ficam.length}</strong>
-          <span>ficam · {fortes(ficam)} em servir/enviar</span>
-        </div>
-        <div>
-          <strong>{vao.length}</strong>
-          <span>vão · {fortes(vao)} em servir/enviar</span>
-        </div>
-      </div>
-      <div className="lista">
-        {ids.map((id) => {
-          const p = v.pessoas.get(id);
-          const lado = ladoDe(v, id);
-          const pode = podeNoLado(v, quem.lider, meu, lado);
-          const e = etapaDe(v, id, hoje);
-          return (
-            <div key={id} className="linha-divisao">
-              <FotoPessoa id={id} nome={p?.nome ?? ""} />
-              <div className="cresce">
-                <strong>{p?.nome}</strong>
-                <div>
-                  <TagEtapa etapa={e.etapa} sugerida={e.sugerida} />
+      <ResumoDivisao div={div} />
+      {div.map((d) => {
+        const pode = podeNoLado(v, quem.lider, meu, d.lado);
+        const semLado = d.lado === "todos" && v.separarGrupos;
+        const pessoas = [...d.aDefinir, ...d.ficam, ...d.vao];
+        const comHoje = d.hoje.length ? nome(d.hoje[0]) : "";
+        const comNova = d.nova.length ? nome(d.nova[0]) : "";
+        return (
+          <div key={d.lado} className="divisao-lado">
+            {(div.length > 1 || semLado) && <h3 className="divisao-lado-titulo">{semLado ? "Ainda sem lado" : nomeLado(d.lado)}</h3>}
+            {semLado ? (
+              <p className="dica">
+                {nomes(pessoas)}: diga se é menino ou menina para entrar na divisão de um dos lados.
+              </p>
+            ) : (
+              <>
+                <div className="divisao-colunas">
+                  <div className="divisao-col">
+                    <span className="col-titulo">Ficam com {d.hoje.length ? nomes(d.hoje) : "os líderes de hoje"}</span>
+                    <span className="col-nomes">{d.ficam.length ? nomes(d.ficam) : "ninguém ainda"}</span>
+                  </div>
+                  <div className={`divisao-col divisao-col-nova${d.nova.length ? "" : " divisao-col-sem"}`}>
+                    <span className="col-titulo">
+                      {d.nova.length ? `Vão com ${nomes(d.nova)}${d.novaFutura ? " (futuro LT)" : " (LT)"}` : "Vão para a célula nova"}
+                    </span>
+                    {!d.nova.length && <span className="col-aviso">Falta {oLtDo(d.lado)} para liderar</span>}
+                    <span className="col-nomes">{d.vao.length ? nomes(d.vao) : "ninguém ainda"}</span>
+                  </div>
                 </div>
-              </div>
-              <Opcoes
-                rotulo={`Destino de ${p?.nome}`}
-                valor={v.caminhada(id).destino}
-                mudar={(destino) => acao(() => salvarCaminhada(m, id, { destino }))}
-                opcoes={OPC}
-                trancado={!pode}
-                aoTrancado={() => avisar(`Só ${liderancaDo(lado)} altera.`, "erro")}
-              />
-            </div>
-          );
-        })}
-      </div>
+                {!d.nova.length && pode && (
+                  <Botao pequeno onClick={abrirPotencial}>
+                    Marcar {d.lado === "meninas" ? "futura LT" : "futuro LT"}
+                  </Botao>
+                )}
+                {pessoas.length ? (
+                  <div className="lista">
+                    {pessoas.map((id) => {
+                      const p = v.pessoas.get(id);
+                      const e = etapaDe(v, id, hoje);
+                      const destino = v.caminhada(id).destino;
+                      return (
+                        <div key={id} className="linha-divisao">
+                          <FotoPessoa id={id} nome={p?.nome ?? ""} />
+                          <div className="cresce">
+                            <strong>{p?.nome}</strong>
+                            <div>
+                              <TagEtapa etapa={e.etapa} sugerida={e.sugerida} />
+                            </div>
+                          </div>
+                          <Opcoes
+                            rotulo={`Com quem ${p?.nome} fica`}
+                            valor={destino}
+                            mudar={(x) => acao(() => salvarCaminhada(m, id, { destino: x === destino ? "" : x }))}
+                            opcoes={[
+                              { valor: "fica" as const, nome: comHoje ? `Com ${comHoje}` : "Fica", cor: "azul" as const },
+                              { valor: "vai" as const, nome: comNova ? `Com ${comNova}` : "Vai", cor: "verde" as const },
+                            ]}
+                            trancado={!pode}
+                            aoTrancado={() => avisar(`Só ${liderancaDo(d.lado)} altera.`, "erro")}
+                          />
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <Vazio>Ninguém para dividir neste lado.</Vazio>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })}
     </Folha>
   );
 }

@@ -141,6 +141,14 @@ calculadas com o que a célula já preenche no site:
 | Membros novos | a meta de pessoas de cada lado × quem está ativo (sem os líderes) | a meta é batida |
 | Data de multiplicação | a data (uma só para a célula) e o ritmo de quem chegou nos últimos 3 meses | a data existe e o ritmo dá tempo |
 
+No topo, as 5 aparecem de relance (verde = pronta, amarelo = incompleta). Depois vem um cartão para cada uma: o que é,
+cada item com ✓ ou ○ (separado por lado quando é a célula toda), o que **falta** e o botão para resolver. A página
+inicial dos líderes também lista as 5, com o que falta em cada uma.
+
+- **Divisão da célula**: cada pessoa fica com os líderes de hoje ou vai com o LT (ou futuro LT) do lado dela, que vai
+  liderar a célula nova, na casa do anfitrião. A tela mostra "Ficam com Pedro" e "Vão com Lucas" com os nomes, e avisa
+  quando um lado ainda não tem LT ("Falta a LT das meninas").
+
 - **Meninos e meninas**: cada pessoa tem um lado. A presença, a caminhada e o planejamento de cada pessoa são do lado
   dela: quem altera é a liderança daquele lado (o líder é dos meninos e a líder, das meninas, desde a criação da
   gestão; dá para trocar em Configurações → Eu sou). O outro lado aparece com cadeado. Data e anfitrião são da célula

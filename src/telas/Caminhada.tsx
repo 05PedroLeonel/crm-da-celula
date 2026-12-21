@@ -1,8 +1,8 @@
 // A caminhada de uma pessoa, na ficha dela (só líderes): etapa (ganhar, consolidar, servir, enviar), batismo,
 // cursos da igreja, potencial e o que ela faz na multiplicação. Quem altera é a liderança do lado dela.
 import { salvarCaminhada, salvarPotencial } from "../lib/acoes.ts";
-import { BATISMOS, batizado, ETAPAS, hojeISO, TRILHA, type Avaliacao, type Caminhada, type StatusCurso } from "../lib/modelo.ts";
-import { etapaDe, grupoDaPessoa, ladoDe, liderancaDo, podeNoLado } from "../lib/multiplicacao.ts";
+import { BATISMOS, batizado, ETAPAS, hojeISO, primeiroNome, TRILHA, type Avaliacao, type Caminhada, type StatusCurso } from "../lib/modelo.ts";
+import { etapaDe, grupoDaPessoa, ladoDe, liderancaDo, lideresDoLado, podeNoLado } from "../lib/multiplicacao.ts";
 import { Botao, Cartao, Opcoes, Secao, Trancado } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { COR_ETAPA, TagEtapa } from "./Multiplicacao.tsx";
@@ -16,11 +16,6 @@ const POTENCIAL: ReadonlyArray<{ valor: Avaliacao["potencial"]; nome: string; co
   { valor: "", nome: "Ainda não", cor: "neutra" },
   { valor: "lt", nome: "Futuro LT", cor: "azul" },
   { valor: "anfitriao", nome: "Futuro anfitrião", cor: "verde" },
-];
-const DESTINO: ReadonlyArray<{ valor: Caminhada["destino"]; nome: string; cor?: "azul" | "verde" | "neutra" }> = [
-  { valor: "", nome: "A definir", cor: "neutra" },
-  { valor: "fica", nome: "Fica", cor: "azul" },
-  { valor: "vai", nome: "Vai com a nova", cor: "verde" },
 ];
 
 export function CaminhadaDaPessoa({ id }: { id: string }) {
@@ -37,6 +32,15 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
   const def = ETAPAS.find((x) => x.id === e.etapa);
   const cadeado = !pode && <Trancado texto={`Só ${liderancaDo(lado)} altera`} />;
   const faltaBatismo = !batizado(c.batismo);
+  // Na multiplicação: fica com o líder de hoje ou vai com o LT (que lidera a célula nova)
+  const lid = lideresDoLado(v, lado);
+  const nomeDe = (ids: string[]) => (ids.length ? primeiroNome(v.pessoas.get(ids[0])?.nome ?? "") : "");
+  const destinos: ReadonlyArray<{ valor: Caminhada["destino"]; nome: string; cor?: "azul" | "verde" | "neutra" }> = [
+    { valor: "", nome: "A definir", cor: "neutra" },
+    { valor: "fica", nome: lid.hoje.length ? `Fica com ${nomeDe(lid.hoje)}` : "Fica", cor: "azul" },
+    { valor: "vai", nome: lid.nova.length ? `Vai com ${nomeDe(lid.nova)}` : "Vai com a nova", cor: "verde" },
+  ];
+  const ehLider = lid.hoje.includes(id) || lid.nova.includes(id);
   return (
     <>
       <Secao titulo="Caminhada" acao={cadeado} dica={!pode ? `Você vê, mas só ${liderancaDo(lado)} altera.` : undefined}>
@@ -111,7 +115,16 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
           </div>
           <div className="campo">
             <span className="campo-rotulo">Quando multiplicar</span>
-            <Opcoes rotulo="Quando multiplicar" valor={c.destino} mudar={(destino) => salvar({ destino })} opcoes={DESTINO} trancado={!pode} aoTrancado={trancado} largo />
+            {ehLider ? (
+              <span className="dica">
+                {lid.hoje.includes(id) ? "Lidera a célula de hoje." : `Vai liderar a célula nova${lid.novaFutura ? " (quando virar LT)" : ""}.`}
+              </span>
+            ) : (
+              <>
+                <Opcoes rotulo="Quando multiplicar" valor={c.destino} mudar={(destino) => salvar({ destino })} opcoes={destinos} trancado={!pode} aoTrancado={trancado} largo />
+                {!lid.nova.length && <span className="dica pequena">Ainda não tem LT neste lado para liderar a célula nova.</span>}
+              </>
+            )}
           </div>
         </Cartao>
       </Secao>

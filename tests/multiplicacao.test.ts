@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { agora, type Doc } from "../src/lib/doc.ts";
 import { montarVisao, somarDias, type Cargo, type Fontes, type Grupo } from "../src/lib/modelo.ts";
-import { etapaDe, frequencia, ladoDe, marcadaNoLado, pendenciasDaMultiplicacao, podeNoLado, submetas } from "../src/lib/multiplicacao.ts";
+import { divisao, etapaDe, frequencia, ladoDe, marcadaNoLado, pendenciasDaMultiplicacao, podeNoLado, submetas } from "../src/lib/multiplicacao.ts";
 
 const HOJE = "2026-12-20";
 const e = (v: unknown, t = agora()): [number, string, unknown] => [t, "x", v];
@@ -158,6 +158,19 @@ test("as 5 submetas e o que fazer agora", () => {
   assert.equal(meninos.anfitriao.status, "andando");
   assert.match(meninos.anfitriao.texto, /Ana · conversando/);
 
+  // cada submeta diz item por item o que tem e o que falta
+  assert.deepEqual(
+    meninos.lt.itens.filter((i) => !i.info).map((i) => [i.texto, i.ok]),
+    [
+      ["Futuro LT marcado", true],
+      ["Já é LT", false],
+    ],
+  );
+  assert.match(meninos.lt.falta, /Lucas ainda não é LT/);
+  assert.match(meninos.lt.itens.find((i) => i.info)?.detalhe ?? "", /falta batismo, Encontro com Deus, Mova 1 e Mova 2/);
+  assert.equal(meninos.anfitriao.falta, "Confirmar com Ana");
+  assert.equal(meninos.membros.falta, "Convidar mais 2 pessoas para bater a meta");
+
   const meninas = por("meninas");
   assert.equal(meninas.membros.status, "pronta", "Ana, Bia e Jo: 3 de 3");
   assert.equal(meninas.lt.status, "pronta", "Bia é LT");
@@ -169,6 +182,20 @@ test("as 5 submetas e o que fazer agora", () => {
   assert.equal(toda.lt.status, "andando");
   assert.match(toda.lt.texto, /Meninos: Futuro LT: Lucas · Meninas: LT: Bia/);
   assert.equal(toda.data.status, "andando", "ninguém novo nos últimos 3 meses... só a Jo: ritmo baixo");
+
+  // divisão: quem fica com os líderes de hoje e quem vai com o LT
+  const lid2: Doc = {
+    ...lid,
+    "cam:tiago": e({ destino: "fica" }),
+    "cam:ana": e({ destino: "vai" }),
+    "cam:jo": e({ destino: "fica" }),
+  };
+  const dv = divisao(montarVisao(celula(PESSOAS, { semanas, presencas, lid: lid2 })), "celula");
+  const meninosD = dv.find((d) => d.lado === "meninos");
+  assert.deepEqual([meninosD?.hoje, meninosD?.nova, meninosD?.novaFutura, meninosD?.ficam, meninosD?.aDefinir], [["pedro"], ["lucas"], true, ["tiago"], []]);
+  const meninasD = dv.find((d) => d.lado === "meninas");
+  assert.deepEqual([meninasD?.hoje, meninasD?.nova, meninasD?.vao, meninasD?.ficam], [["cata"], ["bia"], ["ana"], ["jo"]]);
+  assert.deepEqual(dv.find((d) => d.lado === "todos")?.aDefinir, ["caio"], "quem está sem lado aparece à parte");
 
   // lembretes: Caio sem lado; as meninas ainda não marcaram 18/12
   const p = pendenciasDaMultiplicacao(v, "meninas", "meninas", HOJE).map((x) => x.id);
@@ -185,5 +212,6 @@ test("submetas de uma célula vazia dizem o que fazer", () => {
     s.map((x) => x.status),
     ["falta", "falta", "falta", "falta", "falta"],
   );
-  assert.equal(s.find((x) => x.id === "data")?.texto, "Defina a data da multiplicação");
+  assert.equal(s.find((x) => x.id === "data")?.falta, "Definir a data da multiplicação");
+  assert.ok(s.every((x) => x.itens.length > 0 && x.sobre && x.acao), "cada submeta diz o que é, o que falta e o que fazer");
 });
