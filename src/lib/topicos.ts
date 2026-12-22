@@ -11,6 +11,7 @@ export type Tipo =
   | "lid" // só líderes: senha da sala e o que não é de uma pessoa só
   | "lm" // só líderes, uma pessoa: chave do convite, avaliação, cadastro e acessos dela
   | "lp" // só líderes: presença de uma semana
+  | "mu" // cópia de uma parte da multiplicação para quem os líderes liberaram (ver partes.ts)
   | "cad" // cadastro de uma pessoa nova pelo QR Code (cifrado para os líderes)
   | "m"; // documento de uma pessoa (assinado pela chave dela)
 
@@ -34,6 +35,7 @@ export function topicos(base: string) {
     lm: (id: string) => `${base}/lm/${id}`,
     sem: (id: string) => `${base}/sem/${id}`,
     lp: (id: string) => `${base}/lp/${id}`,
+    mu: (id: string) => `${base}/mu/${id}`,
     cad: (id: string) => `${base}/cad/${id}`,
     m: (id: string) => `${base}/m/${id}`,
   };
@@ -55,6 +57,7 @@ export function classificar(base: string, topico: string): Classificado | null {
     case "lm":
     case "sem":
     case "lp":
+    case "mu":
     case "cad":
     case "m":
       return p.length === 2 ? { tipo: p[0], id: p[1] } : null;
@@ -63,7 +66,7 @@ export function classificar(base: string, topico: string): Classificado | null {
 }
 
 /** Escritos e assinados pelos líderes. */
-export const TIPOS_LIDER: ReadonlySet<Tipo> = new Set(["cfg", "org", "pe", "cal", "bib", "sem", "lid", "lm", "lp"]);
+export const TIPOS_LIDER: ReadonlySet<Tipo> = new Set(["cfg", "org", "pe", "cal", "bib", "sem", "lid", "lm", "lp", "mu"]);
 
 /** Só os líderes leem (cifrados com a chave dos líderes). */
 export const TIPOS_SO_LIDERES: ReadonlySet<Tipo> = new Set(["lid", "lm", "lp"]);
@@ -74,7 +77,7 @@ export const TIPOS_SO_LIDERES: ReadonlySet<Tipo> = new Set(["lid", "lm", "lp"]);
  * Devolve o id da pessoa quando a chave vai para o documento dela.
  */
 export function fatiaDe(chave: string, tipo: "pe" | "lm"): string | null {
-  const r = tipo === "pe" ? /^p:([A-Za-z0-9_-]{1,40})$/ : /^(?:cv|av|cad|cam|acesso|sn):([A-Za-z0-9_-]{1,40})(?::.*)?$/;
+  const r = tipo === "pe" ? /^p:([A-Za-z0-9_-]{1,40})$/ : /^(?:cv|av|cad|cam|dest|pot|acesso|sn):([A-Za-z0-9_-]{1,40})(?::.*)?$/;
   const x = r.exec(chave);
   if (!x || (tipo === "lm" && x[1] === "sala")) return null;
   return x[1];

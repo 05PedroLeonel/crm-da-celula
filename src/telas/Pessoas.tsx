@@ -1,6 +1,6 @@
-import { Cake, KeyRound, Link, Lock, Pencil, Phone, QrCode, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
+import { Cake, KeyRound, Link, Pencil, Phone, QrCode, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { apagarPessoa, gerarConvite, linkConvite, naoMexeNoLider, novoId, salvarPessoa } from "../lib/acoes.ts";
+import { apagarPessoa, gerarConvite, linkConvite, novoId, salvarPessoa } from "../lib/acoes.ts";
 import { cadastroDe, cadastrosGuardados } from "../lib/cadastro.ts";
 import { CARGOS_COM_SENHA, nomeDeEntrada, registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
@@ -122,7 +122,7 @@ export function Pessoas() {
         <div className="lista">
           {lista.map(([id, p]) => {
             const fs = funcoesDe(id);
-            const podeAbrir = quem.pode("contatos", "ler") || quem.eu === id;
+            const podeAbrir = quem.pode("contatos", "ler") || quem.pode("caminhada", "ler") || quem.eu === id;
             return (
               <Cartao key={id} onClick={podeAbrir ? () => ir(`/pessoa/${id}`) : undefined}>
                 <div className="linha-icone">
@@ -166,9 +166,7 @@ export function Pessoas() {
 }
 
 function EditarPessoa({ id, inicial, fechar, aoCriar }: { id: string; inicial?: Pessoa; fechar: () => void; aoCriar?: (id: string) => void }) {
-  const { m, v, quem, avisar } = useCelula();
-  const cargoTravado = naoMexeNoLider(quem, v, inicial ? id : null);
-  const cargos = quem.lt && !cargoTravado ? CARGOS.filter((c) => c.id !== "lider") : CARGOS;
+  const { m, v } = useCelula();
   const [grupo, setGrupo] = useState<Grupo | "">(inicial?.grupo ?? "");
   const acao = useAcao();
   const [nome, setNome] = useState(inicial?.nome ?? "");
@@ -203,16 +201,7 @@ function EditarPessoa({ id, inicial, fechar, aoCriar }: { id: string; inicial?: 
       <Campo rotulo="Nome" valor={nome} mudar={setNome} autoFocus />
       <Campo rotulo="WhatsApp" valor={whats} mudar={setWhats} inputMode="tel" placeholder="(31) 99999-9999" />
       <Campo rotulo="Aniversário (dia/mês)" valor={aniv} mudar={setAniv} placeholder="25/03" inputMode="numeric" dica={anivOk ? undefined : "Use dia/mês, ex.: 25/03"} max={5} />
-      {cargoTravado ? (
-        <div className="campo">
-          <span className="campo-rotulo">Cargo</span>
-          <button type="button" className="valor-travado" onClick={() => avisar("Só o Líder mexe no acesso do Líder.")}>
-            <Lock size={14} aria-hidden /> Líder. Só o próprio Líder muda o cargo dele.
-          </button>
-        </div>
-      ) : (
-        <Seletor rotulo="Cargo" valor={cargo} mudar={setCargo} opcoes={cargos.map((c) => ({ valor: c.id, nome: `${c.nome} — ${c.descricao}` }))} />
-      )}
+      <Seletor rotulo="Cargo" valor={cargo} mudar={setCargo} opcoes={CARGOS.map((c) => ({ valor: c.id, nome: `${c.nome} — ${c.descricao}` }))} />
       {v.separarGrupos && (
         <div className="campo">
           <span className="campo-rotulo">Lado (quem marca a presença e planeja)</span>
@@ -229,7 +218,9 @@ export function PessoaDetalhe({ id }: { id: string }) {
   const acao = useAcao();
   const [editando, setEditando] = useState(false);
   const p = v.pessoas.get(id);
-  if (!p || !(quem.pode("contatos", "ler") || quem.eu === id))
+  // quem só vê a caminhada abre a ficha sem o contato e as observações
+  const verContato = quem.pode("contatos", "ler") || quem.eu === id;
+  if (!p || !(verContato || quem.pode("caminhada", "ler")))
     return (
       <Tela titulo="Pessoa" voltar={() => ir("/pessoas")}>
         <Vazio>Pessoa não encontrada.</Vazio>
@@ -242,8 +233,6 @@ export function PessoaDetalhe({ id }: { id: string }) {
   const etapa = quem.lider ? etapaDe(v, id) : null;
   const lado = ladoDe(v, id);
   const cad = quem.lider ? cadastroDe(m, id) : null;
-  // o LT mexe no acesso de todos, menos no do Líder
-  const doLider = naoMexeNoLider(quem, v, id);
 
   return (
     <Tela
@@ -255,7 +244,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
     >
       <Cartao>
         <div className="cab-info">
-          {p.whats && (
+          {verContato && p.whats && (
             <span>
               <Phone size={15} aria-hidden /> {p.whats}
             </span>
@@ -273,10 +262,10 @@ export function PessoaDetalhe({ id }: { id: string }) {
               {v.separarGrupos && <Tag cor={lado === "todos" ? "amarela" : "neutra"}>{lado === "todos" ? "Sem lado" : GRUPOS.find((g) => g.id === lado)?.um}</Tag>}
             </span>
           )}
-          {p.obs && <span className="texto-quebra dica">{p.obs}</span>}
+          {verContato && p.obs && <span className="texto-quebra dica">{p.obs}</span>}
           {!p.ativo && <Tag cor="amarela">Saiu da célula</Tag>}
         </div>
-        {p.whats && (
+        {verContato && p.whats && (
           <div className="botoes">
             <BotaoWhats pequeno href={linkWhats(p.whats, "")}>
               Conversar
@@ -306,7 +295,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
 
       {quem.lider && (
         <Secao titulo="Como entra">
-          <Cartao onClick={doLider ? undefined : () => ir("/config")}>
+          <Cartao onClick={() => ir("/config")}>
             <div className="linha-icone">
               <KeyRound size={20} aria-hidden />
               <div>
@@ -315,7 +304,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
                     <>
                       <strong>Com a senha dela</strong>
                       <div className="dica">
-                        Célula “{nomeDeEntrada(m)}”, nome “{registroDe(m, id)?.nome}”. {doLider ? "Só o Líder vê e troca a senha dele." : "Ver ou trocar em Configurações."}
+                        Célula “{nomeDeEntrada(m)}”, nome “{registroDe(m, id)?.nome}”. Ver ou trocar em Configurações.
                       </div>
                     </>
                   ) : (
@@ -341,17 +330,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
         </Secao>
       )}
 
-      {quem.lider && doLider && (
-        <Secao titulo="Link pessoal">
-          <Cartao>
-            <p className="acesso-fixo">
-              <Lock size={15} aria-hidden /> Só o Líder mexe no acesso do Líder: link, senha e cargo.
-            </p>
-          </Cartao>
-        </Secao>
-      )}
-
-      {quem.lider && !doLider && (
+      {quem.lider && (
         <Secao titulo="Link pessoal" dica="Outro jeito de entrar: o link já abre o site com o nome da pessoa, sem precisar de senha.">
           <Cartao>
             {link ? (
@@ -381,7 +360,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
         </Secao>
       )}
 
-      {quem.lider && !doLider && (
+      {quem.lider && (
         <div className="rodape-tela botoes">
           <Botao
             tipo="fantasma"

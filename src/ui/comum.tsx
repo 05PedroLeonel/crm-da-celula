@@ -441,6 +441,21 @@ export function semAcesso(t: TabelaId, a: Acao): string {
   return `Sem acesso a “${nomeAcao(t, a)}” em ${tabelaDef(t).nome}. Quem libera é o líder, no Painel de acesso.`;
 }
 
+/** A pessoa tem o acesso, mas a chave ainda não chegou (um líder precisa abrir o site). */
+export function EsperandoAcesso() {
+  return (
+    <div className="sem-acesso" role="note">
+      <span className="sem-acesso-icone">
+        <Lock size={22} aria-hidden />
+      </span>
+      <div>
+        <strong>Seu acesso está chegando</strong>
+        <div className="dica">Os líderes já liberaram. Aparece aqui assim que um deles abrir o site com internet.</div>
+      </div>
+    </div>
+  );
+}
+
 /** No lugar de uma tabela que a pessoa não pode ver: cadeado e o porquê (não é defeito). */
 export function SemAcesso({ tabela, compacto }: { tabela: TabelaId; compacto?: boolean }) {
   const t = tabelaDef(tabela);

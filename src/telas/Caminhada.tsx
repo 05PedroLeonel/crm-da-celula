@@ -1,4 +1,4 @@
-// A caminhada de uma pessoa, na ficha dela (só líderes): etapa (ganhar, consolidar, servir, enviar), batismo,
+// A caminhada de uma pessoa, na ficha dela (líderes e quem eles liberarem no Painel): etapa (ganhar, consolidar, servir, enviar), batismo,
 // cursos da igreja, potencial e o que ela faz na multiplicação. Quem altera é a liderança do lado dela.
 import { salvarCaminhada, salvarPotencial } from "../lib/acoes.ts";
 import {
@@ -15,7 +15,8 @@ import {
   type StatusCurso,
 } from "../lib/modelo.ts";
 import { etapaDe, grupoDaPessoa, ladoDe, liderancaDo, lideresDoLado, podeNoLado } from "../lib/multiplicacao.ts";
-import { Botao, Cartao, Opcoes, Secao, Trancado } from "../ui/comum.tsx";
+import { partesAbertas } from "../lib/partes.ts";
+import { Botao, Cartao, Opcoes, Secao, semAcesso, Trancado } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { COR_ETAPA, TagEtapa } from "./Multiplicacao.tsx";
 
@@ -33,16 +34,29 @@ const POTENCIAL: ReadonlyArray<{ valor: Avaliacao["potencial"]; nome: string; co
 export function CaminhadaDaPessoa({ id }: { id: string }) {
   const { m, v, quem, avisar } = useCelula();
   const acao = useAcao();
-  if (!quem.lider || !v.pessoas.has(id)) return null;
+  const abertas = partesAbertas(m);
+  const verCaminhada = quem.pode("caminhada", "ler") && abertas.has("caminhada");
+  const verMult = quem.pode("multiplicacao", "ler") && abertas.has("multiplicacao");
+  if ((!verCaminhada && !verMult) || !v.pessoas.has(id)) return null;
   const hoje = hojeISO();
   const lado = ladoDe(v, id);
-  const pode = podeNoLado(v, quem.lider, grupoDaPessoa(quem.pessoa), lado);
-  const trancado = () => avisar(`Só ${liderancaDo(lado)} altera.`, "erro");
+  const meu = grupoDaPessoa(quem.pessoa);
+  // cada parte tem o seu acesso no Painel; separando, cada um altera só o seu lado
+  const conferir = (t: "caminhada" | "multiplicacao", a: "editar" | "potencial" | "dividir") => {
+    const tem = quem.pode(t, a);
+    const texto = tem ? `Só ${liderancaDo(lado)} altera.` : semAcesso(t, a);
+    return { pode: podeNoLado(v, tem, meu, lado), tem, texto, avisar: () => avisar(texto, "erro") };
+  };
+  const cam = conferir("caminhada", "editar");
+  const pot = conferir("multiplicacao", "potencial");
+  const dest = conferir("multiplicacao", "dividir");
+  const pode = cam.pode;
+  const trancado = cam.avisar;
   const c = v.caminhada(id);
   const e = etapaDe(v, id, hoje);
   const salvar = (d: Partial<Caminhada>) => void acao(() => salvarCaminhada(m, id, d));
   const def = ETAPAS.find((x) => x.id === e.etapa);
-  const cadeado = !pode && <Trancado texto={`Só ${liderancaDo(lado)} altera`} />;
+  const cadeado = !pode && <Trancado texto={cam.texto} />;
   const faltaBatismo = !batizado(c.batismo);
   // Na multiplicação: fica com o líder de hoje ou vai com o LT (que lidera a célula nova)
   const lid = lideresDoLado(v, lado);
@@ -59,6 +73,7 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
   const ondeBatizou = BATISMOS.find((b) => b.id === c.batismo && b.id !== "nao");
   return (
     <>
+      {verCaminhada && (
       <Secao
         titulo="Caminhada"
         acao={cadeado}
@@ -66,7 +81,9 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
           lidera
             ? "Todo líder já é batizado, fez a Grande Corrida, o Encontro com Deus e os Mova 1 e 2. Isso já vem marcado."
             : !pode
-              ? `Você vê, mas só ${liderancaDo(lado)} altera.`
+              ? cam.tem
+                ? `Você vê, mas só ${liderancaDo(lado)} altera.`
+                : "Você só vê esta parte."
               : undefined
         }
       >
@@ -150,7 +167,9 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
           </div>
         </Cartao>
       </Secao>
-      <Secao titulo="Na multiplicação" acao={cadeado}>
+      )}
+      {verMult && (
+      <Secao titulo="Na multiplicação" acao={!pot.pode && !dest.pode && <Trancado texto={pot.texto} />}>
         <Cartao>
           {!lidera && (
             <div className="campo">
@@ -160,8 +179,8 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
                 valor={v.avaliacao(id).potencial}
                 mudar={(p) => void acao(() => salvarPotencial(m, id, p))}
                 opcoes={POTENCIAL}
-                trancado={!pode}
-                aoTrancado={trancado}
+                trancado={!pot.pode}
+                aoTrancado={pot.avisar}
                 largo
               />
             </div>
@@ -174,13 +193,14 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
               </span>
             ) : (
               <>
-                <Opcoes rotulo="Quando multiplicar" valor={c.destino} mudar={(destino) => salvar({ destino })} opcoes={destinos} trancado={!pode} aoTrancado={trancado} largo />
+                <Opcoes rotulo="Quando multiplicar" valor={c.destino} mudar={(destino) => salvar({ destino })} opcoes={destinos} trancado={!dest.pode} aoTrancado={dest.avisar} largo />
                 {!lid.nova.length && <span className="dica pequena">Ainda não tem LT neste lado para liderar a célula nova.</span>}
               </>
             )}
           </div>
         </Cartao>
       </Secao>
+      )}
     </>
   );
 }

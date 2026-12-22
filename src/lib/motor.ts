@@ -510,7 +510,8 @@ export class Motor {
       case "sem":
       case "lid":
       case "lm":
-      case "lp": {
+      case "lp":
+      case "mu": {
         const ver = await this.verificadorLider();
         if (!ver) return "pendente";
         if (!(await verificarEnvelope(topico, env, ver))) return null;
@@ -673,6 +674,33 @@ export class Motor {
     this.persistirProprios();
     this.agendarPublicacao(topico);
     this.aoMudar(topico, c, Object.keys(valores), false);
+  }
+
+  /** Junta entradas prontas (com a data e o autor delas) num documento próprio; só publica se algo é mais novo. */
+  espelhar(topico: string, entradas: Doc): void {
+    const grupos = new Map<string, Doc>();
+    for (const [k, e] of Object.entries(entradas)) {
+      const id = topico === this.t.lid ? fatiaDe(k, "lm") : null;
+      const destino = id ? this.t.lm(id) : topico;
+      const g = grupos.get(destino) ?? {};
+      g[k] = e;
+      grupos.set(destino, g);
+    }
+    for (const [t, g] of grupos) {
+      const c = classificar(this.celula.base, t);
+      if (!c || !this.souEscritor(c)) throw new Error("Sem permissão para escrever aqui");
+      const { doc, mudou, novas } = mesclar(this.docs.get(t) ?? {}, g);
+      if (!mudou) continue;
+      this.docs.set(t, doc);
+      this.persistirProprios();
+      this.agendarPublicacao(t);
+      this.aoMudar(t, c, novas, false);
+    }
+  }
+
+  /** Algo que não é documento mudou (ex.: uma parte foi aberta): redesenha. */
+  avisarMudanca(): void {
+    this.notificar();
   }
 
   /** Tira chaves de um documento próprio (limpeza de coisas antigas), sem deixar marca de apagado. */

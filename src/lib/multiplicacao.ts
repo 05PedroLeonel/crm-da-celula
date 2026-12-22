@@ -100,9 +100,9 @@ export function liderancaDo(lado: Lado): string {
   return GRUPOS.find((g) => g.id === lado)?.lideranca ?? "qualquer líder";
 }
 
-/** Aparelho de líder pode alterar a presença e o planejamento deste lado? */
-export function podeNoLado(v: Visao, lider: boolean, meu: Grupo | null, lado: Lado): boolean {
-  if (!lider) return false;
+/** Quem tem o acesso (líder, ou liberado no Painel) pode alterar este lado? Separando, cada um altera só o seu. */
+export function podeNoLado(v: Visao, temAcesso: boolean, meu: Grupo | null, lado: Lado): boolean {
+  if (!temAcesso) return false;
   if (!v.separarGrupos || lado === "todos") return true;
   return meu === lado;
 }
@@ -278,7 +278,8 @@ export function preparoDe(v: Visao, id: string): { ok: string[]; falta: string[]
   return { ok: itens.filter((x) => x[0]).map((x) => x[1]), falta: itens.filter((x) => !x[0]).map((x) => x[1]) };
 }
 
-export function submetas(v: Visao, filtro: Filtro, hoje = hojeISO()): Submeta[] {
+/** semCaminhada: para quem não vê etapa, batismo e cursos (Painel de acesso). */
+export function submetas(v: Visao, filtro: Filtro, hoje = hojeISO(), semCaminhada = false): Submeta[] {
   const mult = v.multiplicacao;
   const ids = pessoasDo(v, filtro);
   const naMeta = ids.filter((id) => contaNaMeta(v, id));
@@ -360,7 +361,7 @@ export function submetas(v: Visao, filtro: Filtro, hoje = hojeISO()): Submeta[] 
         texto: l === "meninas" ? "Já é LT" : "Já é LT",
         detalhe: lts.length ? nomes(v, lts) : futuros.length ? "falta mudar o cargo em Pessoas" : undefined,
       });
-      for (const id of quem) {
+      if (!semCaminhada) for (const id of quem) {
         const p = preparoDe(v, id);
         itens.push({ lado: l, info: true, ok: !p.falta.length, texto: `Preparo de ${nomeCurto(v, id)}`, detalhe: p.falta.length ? `falta ${juntarNomes(p.falta)}` : "batismo, Encontro, Mova 1 e 2 em dia" });
       }
@@ -408,7 +409,7 @@ export function submetas(v: Visao, filtro: Filtro, hoje = hojeISO()): Submeta[] 
       else if (tem < m) faltas.push(`${prefixo(lados, l)}convidar mais ${m - tem === 1 ? "1 pessoa" : `${m - tem} pessoas`} para bater a meta`);
     }
     const etapas = contarEtapas(v, ids, hoje);
-    itens.push({ info: true, ok: true, texto: "Por etapa", detalhe: ETAPAS.map((e) => `${e.nome} ${etapas[e.id].length}`).join(" · ") });
+    if (!semCaminhada) itens.push({ info: true, ok: true, texto: "Por etapa", detalhe: ETAPAS.map((e) => `${e.nome} ${etapas[e.id].length}`).join(" · ") });
     const novos = novosDo(v, filtro, hoje);
     itens.push({ info: true, ok: novos.length > 0, texto: "Chegaram nos últimos 3 meses", detalhe: novos.length ? nomes(v, novos) : "ninguém" });
     const semLado = filtro === "celula" && v.separarGrupos ? pessoasDo(v, "todos").filter((id) => contaNaMeta(v, id)).length : 0;

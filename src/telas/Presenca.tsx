@@ -1,3 +1,4 @@
+import { partesAbertas } from "../lib/partes.ts";
 import { Check, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 import { definirGrupo, responderPresencaDeDeus, salvarPresencaDoLado } from "../lib/acoes.ts";
@@ -240,7 +241,7 @@ export function PerguntaDeus({ sid }: { sid: string }) {
   const { m, v, quem } = useCelula();
   const acao = useAcao();
   const semana = v.semanas.find((s) => s.id === sid);
-  if (!quem.lider || !semana || semana.data > hojeISO()) return null;
+  if (!quem.pode("multiplicacao", "deus") || !partesAbertas(m).has("multiplicacao") || !semana || semana.data > hojeISO()) return null;
   const meu = grupoDaPessoa(quem.pessoa);
   const lado: Lado | null = v.separarGrupos ? meu : "todos";
   const pr = v.presenca(sid);

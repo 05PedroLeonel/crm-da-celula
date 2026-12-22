@@ -142,6 +142,7 @@ export function Semana({ sid }: { sid?: string }) {
           )}
         </>
       )}
+      {!quem.lider && !s.semCelula && <PerguntaDeus sid={s.id} />}
       {quem.lider && !s.semCelula && (
         <Secao titulo="Depois da célula">
           <PerguntaDeus sid={s.id} />

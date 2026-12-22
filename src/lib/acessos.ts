@@ -8,16 +8,16 @@
 //   "sim"  -> pode em tudo.
 // O acesso de uma pessoa é a soma do cargo dela com as funções de que é responsável: por ação, vale o
 // maior nível. Não existe "negar": para tirar um acesso, diminui o nível no cargo ou na função.
-// Líder e LT têm acesso total e fixo e são quem mexe no painel: o LT muda o acesso de todos, menos o do
-// Líder (senha, cargo e link do Líder só o Líder mexe). Tabelas protegidas com a chave dos líderes
-// (presença, caminhada, multiplicação, cadastros...) ficam só com Líder e LT, porque os outros nem
+// Líder e LT têm acesso total e fixo e são quem mexe no painel. O LT pode tudo no site; a única coisa que
+// ele não muda são os acessos do cargo Líder, que são fixos. Tabelas protegidas com a chave dos líderes
+// (presença, liderança, cadastros...) ficam só com Líder e LT, porque os outros nem
 // conseguem abrir os dados; no painel elas aparecem com os campos que têm, com cadeado.
 // As regras ficam na configuração da célula ("acesso:<papel>"), que só os líderes gravam. Sem regra
 // gravada, vale o padrão abaixo (o mesmo jeito de antes do painel existir).
 import type { Cargo, TipoFuncao } from "./modelo.ts";
 
 export type Nivel = "nao" | "dele" | "sim";
-export type Acao = "ler" | "criar" | "editar" | "remover" | "enviar" | "cobrar" | "votar" | "confirmar" | "cancelar";
+export type Acao = "ler" | "criar" | "editar" | "remover" | "enviar" | "cobrar" | "votar" | "confirmar" | "cancelar" | "data" | "anfitriao" | "metas" | "deus" | "potencial" | "dividir";
 
 export type TabelaId =
   | "semana"
@@ -80,7 +80,6 @@ const SN: Nivel[] = ["nao", "sim"];
 const SDN: Nivel[] = ["nao", "dele", "sim"];
 const ver = (nome = "Ver"): AcaoDef => ({ id: "ler", nome, niveis: SN });
 const SO_LIDERES = "Só Líder e LT: os dados são protegidos com a chave dos líderes.";
-const NAO_MEXE_NO_LIDER = "O LT faz em todos, menos no Líder.";
 
 /** Tudo o que o site tem, agrupado por assunto. A ordem é a do painel. */
 export const TABELAS: TabelaDef[] = [
@@ -167,8 +166,8 @@ export const TABELAS: TabelaDef[] = [
     acoes: [
       ver("Ver a lista"),
       { id: "criar", nome: "Cadastrar pessoa", niveis: SN, fixa: true },
-      { id: "editar", nome: "Editar pessoa e cargo", niveis: SN, fixa: true, nota: "O LT edita todos, mas não muda o cargo do Líder." },
-      { id: "remover", nome: "Tirar pessoa", niveis: SN, fixa: true, nota: "O LT não tira o Líder." },
+      { id: "editar", nome: "Editar pessoa e cargo", niveis: SN, fixa: true },
+      { id: "remover", nome: "Tirar pessoa", niveis: SN, fixa: true },
     ],
   },
   {
@@ -223,6 +222,29 @@ export const TABELAS: TabelaDef[] = [
     ],
   },
   {
+    id: "multiplicacao",
+    nome: "Submetas e planejamento",
+    grupo: "Multiplicação",
+    descricao: "As 5 submetas e a célula nova: data, anfitrião, meta de pessoas, futuro LT e divisão.",
+    acoes: [
+      ver("Ver a multiplicação"),
+      { id: "data", nome: "Mudar a data da multiplicação", niveis: SN },
+      { id: "anfitriao", nome: "Escolher o anfitrião", niveis: SN },
+      { id: "metas", nome: "Ajustar a meta de pessoas", niveis: SN },
+      { id: "deus", nome: "Responder se a presença de Deus foi nítida", niveis: SN },
+      { id: "potencial", nome: "Marcar futuro LT e futuro anfitrião", niveis: SN },
+      { id: "dividir", nome: "Dizer quem fica e quem vai", niveis: SN },
+    ],
+  },
+  {
+    id: "caminhada",
+    nome: "Caminhada de cada pessoa",
+    grupo: "Multiplicação",
+    descricao: "Etapa (ganhar, consolidar, servir, enviar), batismo e cursos.",
+    acoes: [ver("Ver etapa, batismo e cursos"), { id: "editar", nome: "Mudar etapa, batismo e cursos", niveis: SN }],
+    campos: [{ nome: "Do Líder: etapa, batismo e cursos até o Mova 2", quem: "Travado", nota: "Todo líder já tem: vem marcado. O Mova 3 fica livre." }],
+  },
+  {
     id: "presenca",
     nome: "Presença e faltas",
     grupo: "Só líderes",
@@ -231,49 +253,18 @@ export const TABELAS: TabelaDef[] = [
     fixa: SO_LIDERES,
     campos: [
       { nome: "Marcar quem veio", nota: "Separando meninos e meninas, cada líder marca o seu lado e vê o outro sem mexer." },
-      { nome: "A presença de Deus foi nítida?" },
       { nome: "Visitantes da noite" },
       { nome: "Frequência de cada pessoa" },
-    ],
-  },
-  {
-    id: "caminhada",
-    nome: "Caminhada",
-    grupo: "Só líderes",
-    descricao: "A etapa, o batismo e os cursos de cada pessoa.",
-    acoes: [ver()],
-    fixa: SO_LIDERES,
-    campos: [
-      { nome: "Etapa: Ganhar, Consolidar, Discipular ou Enviar" },
-      { nome: "Batismo (na Central ou em outra igreja)" },
-      { nome: "Cursos: Grande Corrida, Encontro com Deus, Mova 1, Mova 2 e Mova 3" },
-      { nome: "Destino na multiplicação: fica ou vai para a célula nova" },
-      { nome: "Do Líder: etapa, batismo, Grande Corrida, Encontro e Mova 1 e 2", quem: "Travado", nota: "Todo líder já tem: vem marcado e ninguém muda. O Mova 3 fica livre." },
-    ],
-  },
-  {
-    id: "multiplicacao",
-    nome: "Multiplicação",
-    grupo: "Só líderes",
-    descricao: "As 5 submetas e o planejamento da célula nova.",
-    acoes: [ver()],
-    fixa: SO_LIDERES,
-    campos: [
-      { nome: "As 5 submetas: membros novos, LT, anfitrião, presença de Deus e data" },
-      { nome: "Data da multiplicação" },
-      { nome: "Anfitrião da célula nova" },
-      { nome: "Futuro LT" },
-      { nome: "Divisão: quem fica com o líder e quem vai com o LT" },
     ],
   },
   {
     id: "lideranca",
     nome: "Liderança",
     grupo: "Só líderes",
-    descricao: "Pontos fortes, pontos fracos e potencial de cada pessoa.",
+    descricao: "Pontos fortes, pontos fracos e o que cada pessoa precisa desenvolver.",
     acoes: [ver()],
     fixa: SO_LIDERES,
-    campos: [{ nome: "Pontos fortes e pontos fracos" }, { nome: "Potencial: futuro LT ou futuro anfitrião", nota: "Alimenta as submetas e a divisão da Multiplicação." }],
+    campos: [{ nome: "Pontos fortes e pontos fracos" }, { nome: "O que ainda precisa desenvolver" }],
   },
   {
     id: "cadastros",
@@ -295,7 +286,7 @@ export const TABELAS: TabelaDef[] = [
     descricao: "O link de entrada de cada pessoa.",
     acoes: [ver()],
     fixa: SO_LIDERES,
-    campos: [{ nome: "Criar e mandar o link de cada um" }, { nome: "Trocar o link (cancela o antigo)", nota: NAO_MEXE_NO_LIDER }],
+    campos: [{ nome: "Criar e mandar o link de cada um" }, { nome: "Trocar o link (cancela o antigo)" }],
   },
   {
     id: "senhas",
@@ -306,7 +297,7 @@ export const TABELAS: TabelaDef[] = [
     fixa: SO_LIDERES,
     campos: [
       { nome: "Senha da sala (para os membros)" },
-      { nome: "Senha de cada pessoa: ver, trocar e tirar", nota: "O LT mexe em todas, menos na do Líder." },
+      { nome: "Senha de cada pessoa: ver, trocar e tirar" },
       { nome: "Senhas do botão “Sou líder”" },
     ],
   },
@@ -325,7 +316,7 @@ export const TABELAS: TabelaDef[] = [
     grupo: "Só líderes",
     descricao: "Este painel.",
     acoes: [ver()],
-    fixa: "Só Líder e LT mexem nos acessos. O LT muda o de todos, menos o do Líder.",
+    fixa: "Só Líder e LT mexem nos acessos. Os acessos do cargo Líder ninguém muda.",
     campos: [{ nome: "Mudar o acesso de cada cargo e função" }, { nome: "Acesso do Líder", quem: "Ninguém muda", nota: "O Líder tem acesso total, sempre." }],
   },
 ];

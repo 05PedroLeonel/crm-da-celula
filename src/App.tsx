@@ -4,7 +4,7 @@ import { BookOpen, CalendarDays, ChevronLeft, Crown, Hourglass, House, ListCheck
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as A from "./lib/armazenamento.ts";
 import { celulasSalvas, esquecerCelula, lembrarCelula } from "./lib/acesso.ts";
-import { consolidarAntigas, enderecoBase, limparAntigos } from "./lib/acoes.ts";
+import { consolidarAntigas, enderecoBase, limparAntigos, manterMultiplicacao } from "./lib/acoes.ts";
 import { aceitarCadastros, avisoDeCadastros } from "./lib/cadastro.ts";
 import { abrirToken, chavePessoalDoEndereco, tokenDoEndereco } from "./lib/celula.ts";
 import { manterAcessos } from "./lib/gestao.ts";
@@ -202,6 +202,13 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
     const t = setTimeout(() => void manterAcessos(m).catch(() => undefined), 4_000);
     return () => clearTimeout(t);
   }, [m, docOrg, vencida]);
+
+  // Multiplicação liberada no Painel: líder distribui e guarda; quem foi liberado abre a cópia.
+  useEffect(() => {
+    if (!configurada || vencida) return;
+    const t = setTimeout(() => void manterMultiplicacao(m).catch((e) => console.warn(e)), m.lider ? 900 : 150);
+    return () => clearTimeout(t);
+  }, [m, versao, configurada, vencida]);
 
   if (vencida) return <GestaoVencida sair={sair} />;
 

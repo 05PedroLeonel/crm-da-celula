@@ -1,10 +1,10 @@
 import { Download, Eye, EyeOff, KeyRound, Plus, Trash2, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { baixarBackup, definirGrupo, definirSeparacao, enderecoBase, gerarConvite, linkDaCelula, naoMexeNoLider, novoId, salvarConfig, serEstaPessoa, ultimoBackup } from "../lib/acoes.ts";
+import { baixarBackup, definirGrupo, definirSeparacao, enderecoBase, gerarConvite, linkDaCelula, novoId, salvarConfig, serEstaPessoa, ultimoBackup } from "../lib/acoes.ts";
 import { CARGOS_COM_SENHA, definirSenhaDaPessoa, definirSenhaDaSala, nomeDeEntrada, registroDe, tirarSenhaDaPessoa, tirarSenhaDaSala } from "../lib/gestao.ts";
 import { linkCompartilhar, linkWhats } from "../lib/mensagem.ts";
 import { DIAS, dosLado, GRUPOS, horaValida, nomeCargo, primeiroNome, type Grupo, type Padrao } from "../lib/modelo.ts";
-import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Opcoes, Secao, Seletor, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
+import { Avatar, Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, Opcoes, Secao, Seletor, Tag, Tela, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { FotoDaCelula } from "./FotoDaCelula.tsx";
 import { FolhaSeparar } from "./Multiplicacao.tsx";
@@ -34,9 +34,8 @@ export function Configuracoes() {
 function EuSou() {
   const { m, v, quem } = useCelula();
   const acao = useAcao();
-  // no aparelho do LT, o Líder não aparece: o acesso do Líder só o Líder usa
   const pessoas = [...v.pessoas.entries()]
-    .filter(([, p]) => p.ativo && !(quem.lt && p.cargo === "lider"))
+    .filter(([, p]) => p.ativo)
     .sort((a, b) => a[1].nome.localeCompare(b[1].nome));
   return (
     <Secao titulo="Eu sou" dica="Liga este aparelho à sua pessoa: assim você também confirma presença, sugere ideias e registra o seu discipulado.">
@@ -322,7 +321,7 @@ function SenhaDaSala() {
 }
 
 function SenhasPorPessoa() {
-  const { m, v, quem } = useCelula();
+  const { m, v } = useCelula();
   const acao = useAcao();
   const [editando, setEditando] = useState<string | null>(null);
   const [senha, setSenha] = useState("");
@@ -336,18 +335,12 @@ function SenhasPorPessoa() {
   return (
     <Secao
       titulo="Senhas por pessoa"
-      dica={
-        quem.lt
-          ? "Quem não é membro (líder, LT, núcleo, braço direito) entra com a própria senha. Você vê, troca e tira a senha de cada um, menos a do Líder: essa só ele mexe."
-          : "Quem não é membro (líder, LT, núcleo, braço direito) entra com a própria senha. Líder e LT entram com acesso total. Você vê, troca e tira a senha de cada um."
-      }
+      dica="Quem não é membro (líder, LT, núcleo, braço direito) entra com a própria senha. Líder e LT entram com acesso total. Você vê, troca e tira a senha de cada um."
     >
       {pessoas.length ? (
         <div className="lista">
           {pessoas.map(([id, p]) => {
             const r = registroDe(m, id);
-            // o LT mexe na senha de todos, menos na do Líder
-            const doLider = naoMexeNoLider(quem, v, id);
             return (
               <Cartao key={id}>
                 <div className="linha-icone">
@@ -355,16 +348,15 @@ function SenhasPorPessoa() {
                   <div className="cresce">
                     <div className="linha-item">
                       <strong>{p.nome}</strong>
-                      {doLider ? <Trancado texto="Só o Líder mexe no acesso do Líder" /> : r ? <Tag cor="verde">tem senha</Tag> : <Tag cor="amarela">sem senha</Tag>}
+                      {r ? <Tag cor="verde">tem senha</Tag> : <Tag cor="amarela">sem senha</Tag>}
                     </div>
                     <div className="dica">
                       {nomeCargo(p.cargo)}
-                      {doLider ? " · só o Líder vê e troca a senha dele" : r ? ` · entra como “${r.nome}”` : ""}
-                      {r && !doLider && vendo === id ? ` · senha: ${r.senha}` : ""}
+                      {r ? ` · entra como “${r.nome}”` : ""}
+                      {r && vendo === id ? ` · senha: ${r.senha}` : ""}
                     </div>
                   </div>
                 </div>
-                {!doLider && (
                 <div className="botoes">
                   <Botao
                     pequeno
@@ -399,7 +391,6 @@ function SenhasPorPessoa() {
                     </>
                   )}
                 </div>
-                )}
               </Cartao>
             );
           })}

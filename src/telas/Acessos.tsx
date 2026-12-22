@@ -112,7 +112,7 @@ function Painel() {
       <p className="dica">
         Cada parte do site é uma <strong>tabela</strong>. O acesso de uma pessoa é a soma do <strong>cargo</strong> dela com as{" "}
         <strong>funções</strong> de que é responsável: em cada ação vale o maior. Toque num cargo ou numa função para mudar o que ele
-        pode. Líder e LT mexem aqui; o LT muda o acesso de todos, menos o do Líder.
+        pode. Líder e LT mexem aqui; só os acessos do cargo Líder não mudam.
       </p>
 
       <Secao titulo="Cargos">
@@ -128,9 +128,9 @@ function Painel() {
                     <strong>{c.nome}</strong> <span className="dica">· {n === 1 ? "1 pessoa" : `${n} pessoas`}</span>
                     <div className="dica pequena">
                       {c.id === "lider"
-                        ? "Acesso total. Ninguém muda o acesso do Líder."
+                        ? "Acesso total. Os acessos deste cargo ninguém muda."
                         : c.id === "lt"
-                          ? "Acesso total. Muda o acesso de todos, menos o do Líder."
+                          ? "Acesso total, igual ao Líder. Só não muda os acessos do cargo Líder."
                           : `${resumo(v.regras(papel))}${c.id === "visitante" ? " · vale também para quem abre o link sem entrar" : ""}`}
                     </div>
                   </div>

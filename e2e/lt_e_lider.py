@@ -1,5 +1,4 @@
-# O LT muda o acesso de todos, menos o do Líder: no aparelho do LT, a senha, o cargo e o link do
-# Líder vêm trancados; o resto ele mexe (inclusive o Painel de acesso). No aparelho do Líder, nada trancado.
+# O LT pode tudo, igual ao Líder. Única trava: os acessos do cargo Líder no Painel de acesso.
 from comum import Teste, criar_gestao, entrar, ir, nome_unico, nova_pessoa, salvar_folha
 
 CEL = nome_unico("LT")
@@ -24,53 +23,36 @@ LT = T.pagina()
 entrar(LT, CEL, "Lucas Lima", "senha-lucas-1", 5000)
 T.ok("Lucas entra como líder (LT)", LT.locator(".topo-selo", has_text="Líder").count() == 1)
 
-# 3) senhas: a do Líder trancada; a dele e a dos outros, liberadas
+# 3) senhas: mexe em todas, inclusive na da pessoa que é Líder
 ir(LT, "/config", 2000)
-pedro = LT.locator(".cartao:has-text('Pedro Teste'):has-text('só o Líder vê e troca a senha dele')")
-T.ok("senha do Líder trancada para o LT (sem Trocar, Ver ou Tirar)", pedro.count() == 1 and pedro.locator("button").count() == 0 and pedro.locator(".trancado").count() == 1)
+pedro = LT.locator(".cartao:has-text('Pedro Teste')").filter(has=LT.locator("button:has-text('Trocar')"))
+T.ok("LT mexe na senha do Pedro (Líder)", pedro.count() == 1)
 T.ok("LT mexe na própria senha", LT.locator(".cartao:has-text('Lucas Lima'):has-text('Líder em treinamento') button", has_text="Trocar").count() == 1)
-T.ok("'Eu sou' do LT não oferece o Líder", "Pedro Teste" not in LT.get_by_label("Neste aparelho, eu sou").inner_text())
 T.foto(LT, "01-senhas-no-lt")
 
-# 4) ficha do Líder: link, sair e apagar trancados; cargo travado na edição
+# 4) ficha do Líder: link, sair, apagar e cargo liberados
 ir(LT, "/pessoas", 1200)
 LT.locator(".cartao", has_text="Pedro Teste").first.click()
 LT.wait_for_timeout(1200)
-t = LT.inner_text("body")
-T.ok("ficha do Líder: link trancado", "Só o Líder mexe no acesso do Líder" in t and LT.locator("button", has_text="Trocar link").count() == 0)
-T.ok("ficha do Líder: sem 'Saiu da célula' e sem 'Apagar'", LT.locator("button", has_text="Saiu da célula").count() == 0 and LT.locator("button", has_text="Apagar").count() == 0)
+T.ok("ficha do Líder toda liberada", all(LT.locator("button", has_text=x).count() == 1 for x in ["Trocar link", "Saiu da célula", "Apagar"]))
 LT.locator("button[title='Editar']").click()
 LT.wait_for_timeout(500)
-T.ok("cargo do Líder travado na edição", LT.locator(".folha .valor-travado", has_text="Só o próprio Líder muda o cargo dele").count() == 1 and LT.locator(".folha select").count() == 0)
-T.foto(LT, "02-editar-lider-no-lt", False)
-LT.locator(".folha .valor-travado").click()
-LT.wait_for_timeout(400)
-T.ok("tocar no cargo travado explica", "Só o Líder mexe no acesso do Líder" in LT.inner_text("body"))
-LT.keyboard.press("Escape")
-LT.wait_for_timeout(300)
-
-# 5) a ficha de outra pessoa o LT mexe; e não põe ninguém como Líder
-ir(LT, "/pessoas", 1200)
-LT.locator(".cartao", has_text="Maria Membro").first.click()
-LT.wait_for_timeout(1200)
-T.ok("ficha de outra pessoa: link e sair liberados", LT.locator("button", has_text="Trocar link").count() == 1 and LT.locator("button", has_text="Saiu da célula").count() == 1)
-LT.locator("button[title='Editar']").click()
-LT.wait_for_timeout(500)
-opcoes = LT.locator(".folha select").first.inner_text()
-T.ok("LT não põe ninguém como Líder (sem a opção no cargo)", "Líder —" not in opcoes and "Núcleo" in opcoes)
+T.ok("LT escolhe qualquer cargo, inclusive Líder", LT.locator(".folha select option").count() == 6)
 LT.keyboard.press("Escape")
 
-# 6) Painel de acesso: o LT mexe nos cargos (menos o do Líder)
+# 5) tem o mesmo menu Mais que o Líder
+menus = []
+for pg in (L, LT):
+    ir(pg, "/mais", 1000)
+    menus.append(pg.locator("button.menu-item").all_inner_texts())
+T.ok("menu Mais do LT igual ao do Líder", menus[0] == menus[1] and len(menus[0]) > 8)
+
+# 6) Painel: edita os outros cargos; o do Líder não abre
 ir(LT, "/acessos", 1200)
-T.ok("LT abre o Painel e vê a regra", "Muda o acesso de todos, menos o do Líder." in LT.inner_text("body"))
 LT.locator(".cartao-clicavel:has-text('Núcleo')").first.click()
 LT.wait_for_timeout(800)
-T.ok("LT edita o acesso do Núcleo", LT.locator(".acesso-tabela .niveis").count() > 5)
-
-# 7) no aparelho do Líder, a ficha dele continua toda liberada
-ir(L, "/pessoas", 1200)
-L.locator(".cartao", has_text="Pedro Teste").first.click()
-L.wait_for_timeout(1200)
-T.ok("no aparelho do Líder nada fica trancado", "Só o Líder mexe no acesso do Líder" not in L.inner_text("body"))
+T.ok("LT edita os acessos do Núcleo", LT.locator(".acesso-tabela .niveis").count() > 5)
+ir(LT, "/acessos/cargo-lider", 1000)
+T.ok("LT não altera os acessos do cargo Líder", LT.locator(".niveis").count() == 0 and LT.locator("button", has_text="Salvar").count() == 0)
 
 T.fim()

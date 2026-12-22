@@ -14,6 +14,7 @@
 // ou às funções dela: criar, editar ou remover, tudo ou só o dela. As entradas são aplicadas em ordem de
 // tempo, então "criar" e "editar" se distinguem, e o "só o dele" olha quem criou cada registro.
 // Sem servidor, isso é uma trava do site: barra o uso normal, não alguém que monte as mensagens à mão.
+import { regraDaChave } from "./partesChaves.ts";
 import {
   montarAcesso,
   normalizarRegras,
@@ -499,6 +500,14 @@ export interface Fontes {
   /** presença por semana (só líderes) */
   presencas: Map<string, Doc>;
   pessoas: Map<string, Doc>;
+  /** o que as pessoas liberadas mudaram na multiplicação, já aberto (ver partes.ts) */
+  partes?: EntradaDaParte[];
+}
+
+export interface EntradaDaParte {
+  pessoa: string;
+  chave: string;
+  e: Entrada;
 }
 
 export interface SemanaVista {
@@ -535,6 +544,8 @@ export interface Visao {
   caminhada(id: string): Caminhada;
   /** data, anfitrião e metas da multiplicação (só líderes) */
   multiplicacao: Multiplicacao;
+  /** registros da multiplicação que valem, com quem escreveu (null = líder) */
+  mult: Map<string, { e: Entrada; pessoa: string | null }>;
   /** presença e planejamento separados entre meninos e meninas */
   separarGrupos: boolean;
   /** notas de discipulado de uma pessoa (cifradas) */
@@ -839,6 +850,35 @@ export function montarVisao(f: Fontes): Visao {
 
   // Presença da semana: cada pessoa tem a marca dela ("pr:<id>") e cada lado anota visitantes, observações e a
   // presença de Deus ("l:<lado>"). Semanas de antes guardavam uma lista só ("p"), que vale para todo mundo.
+  // Multiplicação: o que os líderes têm mais o que as pessoas liberadas mudaram (cada ação conferida no Painel).
+  const multLider: Doc = {};
+  const maisNovaEm = (k: string, e: Entrada) => {
+    if (!multLider[k] || maisNova(e, multLider[k])) multLider[k] = e;
+  };
+  for (const [k, e] of Object.entries(f.lid ?? {})) {
+    if (regraDaChave(k)) maisNovaEm(k, e);
+    else if (k.startsWith("av:") && e[2]) maisNovaEm(`pot:${k.slice(3)}`, [e[0], e[1], (e[2] as Partial<Avaliacao>).potencial ?? ""]);
+    // antes o destino ficava dentro da caminhada: vale enquanto não tem o registro próprio
+    if (k.startsWith("cam:") && e[2] && !f.lid?.[`dest:${k.slice(4)}`]) {
+      const d = (e[2] as Partial<Caminhada>).destino;
+      if (d) maisNovaEm(`dest:${k.slice(4)}`, [e[0], e[1], d]);
+    }
+  }
+  for (const [sid, doc] of f.presencas)
+    for (const l of LADOS) {
+      const e = doc[`l:${l}`];
+      if (e?.[2] && dataValida(sid)) maisNovaEm(`deus:${sid}:${l}`, [e[0], e[1], (e[2] as Partial<LadoPresenca>).deus ?? ""]);
+    }
+  for (const x of f.partes ?? []) if (ativo(x.pessoa)) porAlvo.set("mult", [...(porAlvo.get("mult") ?? []), x]);
+  const mult = juntar("mult", multLider, (pessoa, chave, novo, atual) => {
+    const r = regraDaChave(chave);
+    if (!r || !acesso(pessoa).pode(r.parte, r.acao)) return false;
+    // quem mexe na caminhada não vê o destino antigo guardado nela: ele fica como estava
+    if (r.parte === "caminhada") return { valor: { ...caminhadaDe(novo), destino: caminhadaDe(atual?.e[2]).destino } };
+    return true;
+  });
+  const multDe = <X,>(k: string) => (mult.get(k)?.e[2] ?? undefined) as X | undefined;
+
   const presencasLidas = new Map<string, Presenca>();
   function presenca(id: string): Presenca {
     const pronta = presencasLidas.get(id);
@@ -858,7 +898,8 @@ export function montarVisao(f: Fontes): Visao {
     const lados = {} as Record<Lado, LadoPresenca>;
     for (const l of LADOS) {
       const x = valor<Record<string, unknown>>(doc, `l:${l}`);
-      lados[l] = { visitantes: texto(x?.visitantes), obs: texto(x?.obs), deus: deusValido(x?.deus) ? x.deus : "", marcada: x?.marcada === true };
+      const deus = multDe<unknown>(`deus:${id}:${l}`);
+      lados[l] = { visitantes: texto(x?.visitantes), obs: texto(x?.obs), deus: deusValido(deus) ? deus : "", marcada: x?.marcada === true };
     }
     if (velha) {
       if (!lados.todos.visitantes) lados.todos.visitantes = texto(velha.visitantes);
@@ -874,14 +915,16 @@ export function montarVisao(f: Fontes): Visao {
   }
 
   function caminhada(id: string): Caminhada {
-    const c = caminhadaDe(valor(f.lid, `cam:${id}`));
+    const c = caminhadaDe(multDe(`cam:${id}`));
+    const d = multDe<unknown>(`dest:${id}`);
+    c.destino = d === "fica" || d === "vai" ? d : "";
     return lideraACelula(pessoas.get(id)) ? caminhadaDeLider(c) : c;
   }
 
-  const anf = valor<Partial<Anfitriao>>(f.lid, "mult:anfitriao");
+  const anf = multDe<Partial<Anfitriao>>("mult:anfitriao");
   const multiplicacao: Multiplicacao = {
     data: (() => {
-      const d = valor<string>(f.lid, "mult:data");
+      const d = multDe<string>("mult:data");
       return typeof d === "string" && dataValida(d) ? d : "";
     })(),
     anfitriao: {
@@ -892,7 +935,7 @@ export function montarVisao(f: Fontes): Visao {
     },
     metas: Object.fromEntries(
       LADOS.map((l) => {
-        const n = Number(valor(f.lid, `mult:meta:${l}`));
+        const n = Number(multDe(`mult:meta:${l}`));
         return [l, Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 999) : 0];
       }),
     ) as Record<Lado, number>,
@@ -900,7 +943,8 @@ export function montarVisao(f: Fontes): Visao {
 
   function avaliacao(id: string): Avaliacao {
     const v = valor<Avaliacao>(f.lid, `av:${id}`);
-    return { fortes: "", fracos: "", potencial: "", desenvolver: [], ...(v ?? {}) };
+    const pot = multDe<unknown>(`pot:${id}`);
+    return { fortes: "", fracos: "", desenvolver: [], ...(v ?? {}), potencial: pot === "lt" || pot === "anfitriao" ? pot : "" };
   }
 
   function notas(autor: string) {
@@ -935,6 +979,7 @@ export function montarVisao(f: Fontes): Visao {
     avaliacao,
     caminhada,
     multiplicacao,
+    mult,
     separarGrupos: valor<boolean>(f.cfg, "separar") !== false,
     notas,
     ideiasEscondidas,

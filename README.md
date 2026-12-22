@@ -92,8 +92,8 @@ maior nível. Não existe "negar": para tirar um acesso, diminua o nível no car
 **Painel de acesso** (Mais → Painel de acesso, só Líder e LT) tem três listas:
 
 - **Cargos**: Líder e LT (acesso total, fixo), Núcleo, Braço direito, Membro e Visitante (vale também para quem abre o link
-  sem entrar). Líder e LT mexem no painel; **o LT muda o acesso de todos, menos o do Líder**: no aparelho do LT, a senha,
-  o cargo e o link do Líder vêm trancados, ele não tira o Líder da célula e não põe ninguém como Líder.
+  sem entrar). Líder e LT mexem no painel. **O LT pode tudo no site, igual ao Líder**; a única coisa que ele não muda são
+  os acessos do cargo Líder, que são fixos.
 - **Funções**: cada função vira um papel "Responsável <função>", que soma ao cargo de quem é responsável.
 - **Tabelas**: cada parte do site. Tocando numa tabela, aparece quem acessa.
 
@@ -113,7 +113,9 @@ Em cada cargo ou função, tabela por tabela, cada ação tem **Não**, **Só o 
 | Funções | Funções | Ver (criar, editar e apagar: só Líder e LT) |
 | Funções | Responsáveis das funções | Ver, Trocar (só o dele = os da função dele) |
 | Palavras e cursos | Palavras / Cursos e aulas | Ver, Criar, Editar e Apagar (só o dele = o que criou) |
-| Só líderes | Presença e faltas, Caminhada, Multiplicação, Liderança, QR Code e cadastros, Links pessoais, Senhas de entrada, Configurações, Painel | Fixo: Líder e LT (o painel mostra os campos de cada uma) |
+| Multiplicação | Submetas e planejamento | Ver, Mudar a data, Escolher o anfitrião, Ajustar a meta, Responder a presença de Deus, Marcar futuro LT/anfitrião, Dizer quem fica e quem vai |
+| Multiplicação | Caminhada de cada pessoa | Ver e Mudar etapa, batismo e cursos |
+| Só líderes | Presença e faltas, Liderança, QR Code e cadastros, Links pessoais, Senhas de entrada, Configurações, Painel | Fixo: Líder e LT (o painel mostra os campos de cada uma) |
 
 - **Sem "Ver", nada mais vale** naquela tabela; liberar uma ação liga o "Ver" junto.
 - **Padrão**: sem nada gravado, vale o jeito de antes do painel (Núcleo e Líder de Funções organizam, o responsável
@@ -125,6 +127,10 @@ Em cada cargo ou função, tabela por tabela, cada ação tem **Não**, **Só o 
   ao juntar o que as pessoas escreveram, em ordem de tempo: assim "criar", "editar" e "remover" se distinguem e o "só o
   dele" olha quem criou cada registro.
 - **Presença, liderança e os links pessoais** ficam cifrados com a chave só dos líderes: por isso são fixos de Líder e LT.
+- **Multiplicação** começa só com Líder e LT, e eles liberam por cargo ou função. Os dados continuam cifrados: os aparelhos
+  de líder publicam uma cópia de cada parte (`mu/<parte>`) com uma chave só dela, embrulhada para cada pessoa liberada
+  (`src/lib/partes.ts`). Quem não foi liberado não abre nem mexendo no site; quem perde o acesso não recebe a chave nova.
+  Liberar vale quando um aparelho de líder está com o site aberto. Separando meninos e meninas, cada um mexe no seu lado.
 - **Anotações de discipulado** ficam cifradas com uma senha que só quem escreveu sabe: nem os líderes leem.
 - Sem servidor, as permissões são uma trava do site: barram o uso normal, não alguém que monte as mensagens à mão. "Ver"
   esconde a tabela no site; quem tem o link da célula consegue abrir os dados não cifrados para líderes.
@@ -146,7 +152,7 @@ monta o aviso para o grupo com a data da próxima célula, e o Início pula para
 é quem muda a semana no Painel de acesso; dá para desfazer ("Vai ter célula sim"). A marca fica na chave
 `sc:<semana>` do calendário, separada do índice da semana.
 
-## Multiplicação (só Líder e LT)
+## Multiplicação (Líder, LT e quem eles liberarem)
 
 A aba **Multiplicação** (no lugar de Palavras, na barra dos líderes) mostra as **5 submetas** para a célula multiplicar,
 calculadas com o que a célula já preenche no site:

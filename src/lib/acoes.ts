@@ -16,7 +16,6 @@ import {
   type Avaliacao,
   type Aula,
   type Caminhada,
-  type Cargo,
   type Deus,
   type Grupo,
   type Lado,
@@ -33,6 +32,8 @@ import {
   type Visao,
 } from "./modelo.ts";
 import type { Motor } from "./motor.ts";
+import { docDasPartes, entradasDasPartes, escreverNaParte, manterPartes } from "./partes.ts";
+import { regraDaChave } from "./partesChaves.ts";
 
 export type Alvo = "org" | "cal" | "bib" | `sem:${string}`;
 
@@ -42,7 +43,9 @@ export function fontesDe(m: Motor) {
     org: m.doc(m.t.org),
     cal: m.doc(m.t.cal),
     bib: m.doc(m.t.bib),
-    lid: m.doc(m.t.lid),
+    // quem não é líder lê a cópia das partes que os líderes liberaram
+    lid: m.lider ? m.doc(m.t.lid) : docDasPartes(m),
+    partes: entradasDasPartes(m),
     semanas: m.docsDo("sem"),
     presencas: m.docsDo("lp"),
     pessoas: m.docsDo("m"),
@@ -63,6 +66,17 @@ export function visaoDe(m: Motor): Visao {
 /** Visão nova, sem cache (para usar logo depois de escrever). */
 export function visaoAgora(m: Motor): Visao {
   return montarVisao(fontesDe(m));
+}
+
+/** Multiplicação de quem os líderes liberaram: abre, distribui e guarda (ver partes.ts). */
+export const manterMultiplicacao = (m: Motor) => manterPartes(m, () => visaoAgora(m));
+
+/** Registro da multiplicação: líder no documento dos líderes; pessoa liberada, cifrado no dela. */
+function escreverMult(m: Motor, chave: string, v: unknown): void | Promise<void> {
+  if (m.lider) return m.escrever(m.t.lid, { [chave]: v });
+  const r = regraDaChave(chave);
+  if (!r || !quemSou(m, visaoDe(m)).pode(r.parte, r.acao)) throw new Error("Você não tem acesso para mudar isso. Quem libera são os líderes, no Painel de acesso.");
+  return escreverNaParte(m, chave, v);
 }
 
 export const novoId = () => C.idAleatorio(6);
@@ -99,8 +113,6 @@ function soLider(m: Motor) {
 export interface Quem {
   /** aparelho com a chave dos líderes (Líder ou LT): tudo liberado */
   lider: boolean;
-  /** aparelho do LT (chave dos líderes, ligado a um líder em treinamento): mexe no acesso de todos, menos no do Líder */
-  lt: boolean;
   eu: string | null;
   pessoa: Pessoa | null;
   /** funções em que é responsável */
@@ -128,44 +140,12 @@ export function quemSou(m: Motor, v: Visao): Quem {
           lider,
           regrasDe: v.regras,
         });
-  return { lider, lt: lider && pessoa?.cargo === "lt", eu, pessoa, funcoes, acesso, pode: acesso.pode };
-}
-
-// ------------------------------------------------------------------ o LT e o acesso do Líder
-
-const SO_O_LIDER = "Só o Líder mexe no acesso do Líder.";
-
-function cargoNoDoc(m: Motor, id: string | null | undefined): Cargo | null {
-  if (!id) return null;
-  return valor<Pessoa>(m.doc(m.t.org), `p:${id}`)?.cargo ?? null;
-}
-
-/** Aparelho do LT: tem a chave dos líderes, mas quem está nele é um líder em treinamento. */
-export function souLT(m: Motor): boolean {
-  return !!m.lider && cargoNoDoc(m, m.eu?.id) === "lt";
-}
-
-/**
- * O LT muda o acesso de todos, menos o do Líder: senha, cargo, link e tirar da célula do Líder só o
- * próprio Líder mexe. (Na tela: com a visão já pronta, use naoMexeNoLider.)
- */
-export function ltNaoMexe(m: Motor, alvo: string): boolean {
-  return souLT(m) && cargoNoDoc(m, alvo) === "lider";
-}
-
-/** Para as telas: o aparelho é do LT e a pessoa é o Líder. */
-export function naoMexeNoLider(quem: Quem, v: Visao, alvo: string | null | undefined): boolean {
-  return quem.lt && !!alvo && v.pessoas.get(alvo)?.cargo === "lider";
-}
-
-/** Erro padrão quando o LT tenta mexer no acesso do Líder. */
-export function conferirLT(m: Motor, alvo: string): void {
-  if (ltNaoMexe(m, alvo)) throw new Error(SO_O_LIDER);
+  return { lider, eu, pessoa, funcoes, acesso, pode: acesso.pode };
 }
 
 // ------------------------------------------------------------------ painel de acesso (só líderes)
 
-/** Grava as regras de um cargo ou função (Líder e LT). */
+/** Grava as regras de um cargo ou função (Líder e LT). As do cargo Líder ninguém muda, nem o LT. */
 export function salvarRegras(m: Motor, papel: Papel, regras: Regras): void {
   soLider(m);
   if (papel === "cargo:lider" || papel === "cargo:lt") throw new Error("Líder e LT têm acesso total.");
@@ -189,11 +169,6 @@ export function mudadoEm(m: Motor, papel: Papel): number | null {
 export function salvarPessoa(m: Motor, id: string, dados: Partial<Pessoa>): void {
   soLider(m);
   const atual = valor<Pessoa>(m.doc(m.t.org), `p:${id}`);
-  // o LT edita o Líder (nome, WhatsApp...), mas não muda o cargo nem tira da célula; e não põe ninguém como Líder
-  if ((dados.cargo !== undefined || dados.ativo === false) && souLT(m)) {
-    if (atual?.cargo === "lider" && ((dados.cargo !== undefined && dados.cargo !== "lider") || dados.ativo === false)) throw new Error(SO_O_LIDER);
-    if (dados.cargo === "lider" && atual?.cargo !== "lider") throw new Error("Só o Líder põe alguém como Líder.");
-  }
   const p: Pessoa = {
     nome: "",
     whats: "",
@@ -212,9 +187,8 @@ export function salvarPessoa(m: Motor, id: string, dados: Partial<Pessoa>): void
 
 export function apagarPessoa(m: Motor, id: string): void {
   soLider(m);
-  conferirLT(m, id);
   m.escrever(m.t.org, { [`p:${id}`]: null });
-  m.escrever(m.t.lid, { [`cv:${id}`]: null, [`av:${id}`]: null, [`cam:${id}`]: null });
+  m.escrever(m.t.lid, { [`cv:${id}`]: null, [`av:${id}`]: null, [`cam:${id}`]: null, [`dest:${id}`]: null, [`pot:${id}`]: null });
 }
 
 /** Meninos ou meninas ("" = sem lado). */
@@ -233,8 +207,6 @@ export function chaveDoConvite(m: Motor, id: string): JsonWebKey | null {
 /** Cria (ou troca, revogando o anterior) o convite de uma pessoa. */
 export async function gerarConvite(m: Motor, id: string): Promise<JsonWebKey> {
   soLider(m);
-  // trocar o link cancela o antigo: o do Líder, o LT não troca
-  if (chaveDoConvite(m, id)) conferirLT(m, id);
   const par = await C.gerarParAssinatura();
   salvarPessoa(m, id, { chave: par.pub });
   m.escrever(m.t.lid, { [`cv:${id}`]: par.priv });
@@ -419,47 +391,47 @@ export function salvarPresencaDoLado(
 }
 
 /** Só a pergunta da semana: a presença de Deus foi nítida? (não marca a presença) */
-export function responderPresencaDeDeus(m: Motor, sid: string, lado: Lado, deus: Deus | ""): void {
-  soLider(m);
+export function responderPresencaDeDeus(m: Motor, sid: string, lado: Lado, deus: Deus | ""): void | Promise<void> {
+  if (!m.lider) return escreverMult(m, `deus:${sid}:${lado}`, deus);
   const atual = valor<Record<string, unknown>>(m.doc(m.t.lp(sid)), `l:${lado}`) ?? {};
   m.escrever(m.t.lp(sid), { [`l:${lado}`]: { visitantes: "", obs: "", marcada: false, ...atual, deus } });
 }
 
 export function salvarAvaliacao(m: Motor, id: string, a: Avaliacao): void {
   soLider(m);
-  m.escrever(m.t.lid, { [`av:${id}`]: a });
+  m.escrever(m.t.lid, { [`av:${id}`]: a, [`pot:${id}`]: a.potencial });
 }
 
 /** Potencial marcado na Liderança (futuro LT ou futuro anfitrião), sem mexer no resto da avaliação. */
-export function salvarPotencial(m: Motor, id: string, potencial: Avaliacao["potencial"]): void {
-  soLider(m);
-  const atual = valor<Avaliacao>(m.doc(m.t.lid), `av:${id}`);
-  m.escrever(m.t.lid, { [`av:${id}`]: { fortes: "", fracos: "", desenvolver: [], ...(atual ?? {}), potencial } satisfies Avaliacao });
+export function salvarPotencial(m: Motor, id: string, potencial: Avaliacao["potencial"]): void | Promise<void> {
+  return escreverMult(m, `pot:${id}`, potencial);
 }
 
-// ------------------------------------------------------------------ multiplicação (só líderes)
+// ------------------------------------------------------------------ multiplicação (líderes e quem eles liberarem)
 
 /** Etapa, batismo, cursos e destino de uma pessoa (só o que mudou; o resto fica como está). */
-export function salvarCaminhada(m: Motor, id: string, dados: Partial<Caminhada>): void {
-  soLider(m);
-  const atual = caminhadaDe(valor(m.doc(m.t.lid), `cam:${id}`));
-  m.escrever(m.t.lid, { [`cam:${id}`]: { ...atual, ...dados, cursos: { ...atual.cursos, ...(dados.cursos ?? {}) } } satisfies Caminhada });
+export function salvarCaminhada(m: Motor, id: string, dados: Partial<Caminhada>): void | Promise<void> {
+  const { destino, ...resto } = dados;
+  const espera: Array<void | Promise<void>> = [];
+  if (destino !== undefined) espera.push(escreverMult(m, `dest:${id}`, destino));
+  if (Object.keys(resto).length) {
+    const atual = caminhadaDe(visaoAgora(m).mult.get(`cam:${id}`)?.e[2]);
+    espera.push(escreverMult(m, `cam:${id}`, { ...atual, ...resto, cursos: { ...atual.cursos, ...(resto.cursos ?? {}) } } satisfies Caminhada));
+  }
+  if (espera.some(Boolean)) return Promise.all(espera).then(() => undefined);
 }
 
-export function salvarDataDeMultiplicacao(m: Motor, data: string): void {
-  soLider(m);
-  m.escrever(m.t.lid, { "mult:data": data });
+export function salvarDataDeMultiplicacao(m: Motor, data: string): void | Promise<void> {
+  return escreverMult(m, "mult:data", data);
 }
 
-export function salvarAnfitriao(m: Motor, a: Anfitriao): void {
-  soLider(m);
-  m.escrever(m.t.lid, { "mult:anfitriao": { ...a, nome: a.nome.trim().slice(0, 80), endereco: a.endereco.trim().slice(0, 200) } });
+export function salvarAnfitriao(m: Motor, a: Anfitriao): void | Promise<void> {
+  return escreverMult(m, "mult:anfitriao", { ...a, nome: a.nome.trim().slice(0, 80), endereco: a.endereco.trim().slice(0, 200) });
 }
 
 /** Quantas pessoas o lado quer ter para multiplicar. */
-export function salvarMeta(m: Motor, lado: Lado, n: number): void {
-  soLider(m);
-  m.escrever(m.t.lid, { [`mult:meta:${lado}`]: Math.max(0, Math.min(999, Math.round(n) || 0)) });
+export function salvarMeta(m: Motor, lado: Lado, n: number): void | Promise<void> {
+  return escreverMult(m, `mult:meta:${lado}`, Math.max(0, Math.min(999, Math.round(n) || 0)));
 }
 
 /** Separar (ou não) a presença e o planejamento entre meninos e meninas. */
