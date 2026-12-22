@@ -243,14 +243,16 @@ export function PerguntaDeus({ sid }: { sid: string }) {
   const semana = v.semanas.find((s) => s.id === sid);
   if (!quem.pode("multiplicacao", "deus") || !partesAbertas(m).has("multiplicacao") || !semana || semana.data > hojeISO()) return null;
   const meu = grupoDaPessoa(quem.pessoa);
-  const lado: Lado | null = v.separarGrupos ? meu : "todos";
+  // quem foi liberado e não tem lado responde pelos dois; líder sem lado escolhe o dele na presença
+  const lados: Lado[] = !v.separarGrupos ? ["todos"] : meu ? [meu] : quem.lider ? [] : GRUPOS.map((g) => g.id);
   const pr = v.presenca(sid);
-  const outros = v.separarGrupos ? GRUPOS.map((g) => g.id).filter((g) => g !== meu) : [];
+  const outros = v.separarGrupos ? GRUPOS.map((g) => g.id).filter((g) => !lados.includes(g)) : [];
   return (
     <Cartao>
-      <div className="campo">
-        <span className="campo-rotulo">A presença de Deus foi nítida{lado && lado !== "todos" ? ` (${lado})` : ""}?</span>
-        {lado ? (
+      {!lados.length && <span className="dica">A presença de Deus foi nítida? Escolha primeiro, na presença, se você cuida dos meninos ou das meninas.</span>}
+      {lados.map((lado) => (
+        <div key={lado} className="campo">
+          <span className="campo-rotulo">A presença de Deus foi nítida{lado !== "todos" ? ` (${lado})` : ""}?</span>
           <Opcoes
             rotulo="A presença de Deus foi nítida?"
             valor={pr.lados[lado].deus}
@@ -258,10 +260,8 @@ export function PerguntaDeus({ sid }: { sid: string }) {
             opcoes={OPCOES_DEUS}
             largo
           />
-        ) : (
-          <span className="dica">Escolha se você cuida dos meninos ou das meninas, na presença.</span>
-        )}
-      </div>
+        </div>
+      ))}
       {outros.map((g: Grupo) => {
         const d = pr.lados[g].deus;
         return (

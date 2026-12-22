@@ -6,6 +6,7 @@ import { CARGOS_COM_SENHA, nomeDeEntrada, registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
 import { CARGOS, dataCurta, GRUPOS, hojeISO, nomeCargo, type Cargo, type Grupo, type Pessoa } from "../lib/modelo.ts";
 import { etapaDe, frequencia, ladoDe } from "../lib/multiplicacao.ts";
+import { partesAbertas } from "../lib/partes.ts";
 import { Botao, BotaoCopiar, BotaoWhats, Campo, Cartao, Folha, FotoPessoa, Opcoes, Secao, Seletor, SemAcesso, semAcesso, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { CadastroNaFicha } from "./Cadastro.tsx";
@@ -230,7 +231,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
   const discipulador = p.discipulador ? v.pessoas.get(p.discipulador)?.nome : null;
   const link = quem.lider ? linkConvite(m, id) : null;
   const fr = quem.lider ? frequencia(v, id, 8, hojeISO()) : null;
-  const etapa = quem.lider ? etapaDe(v, id) : null;
+  const etapa = quem.pode("caminhada", "ler") && partesAbertas(m).has("caminhada") ? etapaDe(v, id) : null;
   const lado = ladoDe(v, id);
   const cad = quem.lider ? cadastroDe(m, id) : null;
 

@@ -44,7 +44,7 @@ import {
   oLtDo,
   pendenciasDaMultiplicacao,
   pessoasDo,
-  podeNoLado,
+  liberadoNoLado,
   ritmoDe,
   semanasPassadas,
   submetas,
@@ -58,7 +58,7 @@ import type { Acao } from "../lib/acessos.ts";
 import { partesAbertas } from "../lib/partes.ts";
 import { Botao, Campo, Cartao, EsperandoAcesso, Folha, FotoPessoa, Opcoes, SemAcesso, semAcesso, Secao, Seletor, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
-import { EscolherMeuLado } from "./Presenca.tsx";
+import { EscolherMeuLado, PerguntaDeus } from "./Presenca.tsx";
 
 export const COR_ETAPA: Record<Etapa, "roxa" | "azul" | "verde" | "amarela"> = { ganhar: "roxa", consolidar: "azul", servir: "verde", enviar: "amarela" };
 const COR_DEUS = { sim: "verde", parcial: "amarela", nao: "vermelha" } as const;
@@ -85,7 +85,7 @@ function useAcessoMult() {
     meu,
     pode,
     verCaminhada: quem.pode("caminhada", "ler"),
-    noLado: (a: Acao, lado: Lado) => podeNoLado(v, pode(a), meu, lado),
+    noLado: (a: Acao, lado: Lado) => liberadoNoLado(v, quem.lider, pode(a), meu, lado),
     porque: (a: Acao, lado?: Lado) => (pode(a) && lado ? `Só ${liderancaDo(lado)} altera.` : semAcesso("multiplicacao", a)),
   };
 }
@@ -294,7 +294,7 @@ function CartaoSubmeta({ n, s, filtro, mostrarGeral, abrir }: { n: number; s: Su
         {s.sobre}
         {mostrarGeral && s.geral && s.id !== "data" ? " Vale para a célula toda." : ""}
       </p>
-      {s.id === "deus" && <UltimasCelulas filtro={filtro} />}
+      {s.id === "deus" && <UltimasCelulas filtro={filtro} abrir={abrir} />}
       {grupos.map((g, i) => (
         <div key={i} className="submeta-grupo">
           {varios && g.lado && g.lado !== "todos" && <span className="submeta-lado">{nomeLado(g.lado)}</span>}
@@ -327,7 +327,7 @@ function CartaoSubmeta({ n, s, filtro, mostrarGeral, abrir }: { n: number; s: Su
 }
 
 /** As últimas 4 células e se a presença de Deus foi nítida em cada uma. */
-function UltimasCelulas({ filtro }: { filtro: Filtro }) {
+function UltimasCelulas({ filtro, abrir }: { filtro: Filtro; abrir: () => void }) {
   const { v, ir, quem } = useCelula();
   const ult = semanasPassadas(v).slice(0, 4).reverse();
   if (!ult.length) return null;
@@ -336,7 +336,7 @@ function UltimasCelulas({ filtro }: { filtro: Filtro }) {
       {ult.map((s) => {
         const d = deusNaSemana(v, s.id, filtro);
         return (
-          <button key={s.id} type="button" className={`ultima-celula${d ? ` ultima-${COR_DEUS[d]}` : ""}`} onClick={() => ir(quem.lider ? `/presenca/${s.id}` : `/semana/${s.id}`)}>
+          <button key={s.id} type="button" className={`ultima-celula${d ? ` ultima-${COR_DEUS[d]}` : ""}`} onClick={() => (quem.lider ? ir(`/presenca/${s.id}`) : abrir())}>
             <span>{dataCurta(s.data).replace(/^\w+, /, "")}</span>
             <strong>{d ? NOME_DEUS[d] : quem.pode("multiplicacao", "deus") ? "Responder" : "Sem resposta"}</strong>
           </button>
@@ -539,8 +539,15 @@ function FolhaDeus({ filtro, fechar }: { filtro: Filtro; fechar: () => void }) {
           {semanas.map((s) => {
             const pr = v.presenca(s.id);
             const geral = deusNaSemana(v, s.id, filtro);
+            if (!quem.lider && quem.pode("multiplicacao", "deus"))
+              return (
+                <div key={s.id} className="campo">
+                  <span className="campo-rotulo">Célula de {dataCurta(s.data)}</span>
+                  <PerguntaDeus sid={s.id} />
+                </div>
+              );
             return (
-              <Cartao key={s.id} onClick={() => ir(quem.lider ? `/presenca/${s.id}` : `/semana/${s.id}`)}>
+              <Cartao key={s.id} onClick={quem.lider ? () => ir(`/presenca/${s.id}`) : undefined}>
                 <div className="linha-item">
                   <strong>{dataCurta(s.data)}</strong>
                   {geral ? <Tag cor={COR_DEUS[geral]}>{NOME_DEUS[geral]}</Tag> : <Tag>sem resposta</Tag>}

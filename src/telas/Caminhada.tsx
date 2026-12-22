@@ -14,7 +14,7 @@ import {
   type Caminhada,
   type StatusCurso,
 } from "../lib/modelo.ts";
-import { etapaDe, grupoDaPessoa, ladoDe, liderancaDo, lideresDoLado, podeNoLado } from "../lib/multiplicacao.ts";
+import { etapaDe, grupoDaPessoa, ladoDe, liderancaDo, liberadoNoLado, lideresDoLado } from "../lib/multiplicacao.ts";
 import { partesAbertas } from "../lib/partes.ts";
 import { Botao, Cartao, Opcoes, Secao, semAcesso, Trancado } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
@@ -45,7 +45,7 @@ export function CaminhadaDaPessoa({ id }: { id: string }) {
   const conferir = (t: "caminhada" | "multiplicacao", a: "editar" | "potencial" | "dividir") => {
     const tem = quem.pode(t, a);
     const texto = tem ? `Só ${liderancaDo(lado)} altera.` : semAcesso(t, a);
-    return { pode: podeNoLado(v, tem, meu, lado), tem, texto, avisar: () => avisar(texto, "erro") };
+    return { pode: liberadoNoLado(v, quem.lider, tem, meu, lado), tem, texto, avisar: () => avisar(texto, "erro") };
   };
   const cam = conferir("caminhada", "editar");
   const pot = conferir("multiplicacao", "potencial");

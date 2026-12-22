@@ -100,6 +100,14 @@ export function liderancaDo(lado: Lado): string {
   return GRUPOS.find((g) => g.id === lado)?.lideranca ?? "qualquer líder";
 }
 
+/**
+ * Para quem os líderes liberaram no Painel: sem lado marcado, mexe nos dois (o acesso tem que valer). Líder sem
+ * lado escolhe o dele na própria tela.
+ */
+export function liberadoNoLado(v: Visao, lider: boolean, temAcesso: boolean, meu: Grupo | null, lado: Lado): boolean {
+  return temAcesso && ((!lider && !meu) || podeNoLado(v, true, meu, lado));
+}
+
 /** Quem tem o acesso (líder, ou liberado no Painel) pode alterar este lado? Separando, cada um altera só o seu. */
 export function podeNoLado(v: Visao, temAcesso: boolean, meu: Grupo | null, lado: Lado): boolean {
   if (!temAcesso) return false;

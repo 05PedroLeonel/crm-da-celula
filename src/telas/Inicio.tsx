@@ -42,6 +42,7 @@ import { Botao, BotaoWhats, Cartao, Secao, Tag, Tela } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 import { cadastroFeitoAqui } from "./Cadastro.tsx";
 import { filtroInicial, grupoDaPessoa, pendenciasDaMultiplicacao, submetas } from "../lib/multiplicacao.ts";
+import { partesAbertas } from "../lib/partes.ts";
 import { FotoDaCelula } from "./FotoDaCelula.tsx";
 import { AvisoSemCelula } from "./SemCelula.tsx";
 
@@ -145,7 +146,7 @@ export function Inicio() {
       {quem.lider && <LembreteBackup />}
       {quem.eu && quem.pessoa && <CompletarCadastro />}
       {quem.lider && <CadastroPeloQr />}
-      {quem.lider && <ResumoMultiplicacao />}
+      {quem.pode("multiplicacao", "ler") && partesAbertas(m).has("multiplicacao") && <ResumoMultiplicacao />}
 
       {minhas.length > 0 && (
         <Secao titulo={sem ? "Sua parte nesta semana" : "Suas funções"}>
@@ -246,14 +247,14 @@ export function Inicio() {
   );
 }
 
-/** Líder: as 5 submetas da multiplicação (verde quando está pronta) e o que fazer agora. */
+/** Líderes e quem eles liberarem: as 5 submetas da multiplicação (verde quando está pronta) e o que fazer agora. */
 function ResumoMultiplicacao() {
   const { v, quem, ir } = useCelula();
   const meu = grupoDaPessoa(quem.pessoa);
   const f = filtroInicial(v, meu);
-  const sm = submetas(v, f);
+  const sm = submetas(v, f, undefined, !quem.pode("caminhada", "ler"));
   const prontas = sm.filter((s) => s.status === "pronta").length;
-  const pend = pendenciasDaMultiplicacao(v, meu, f).filter((p) => p.id === "presenca" || p.id === "deus");
+  const pend = pendenciasDaMultiplicacao(v, meu, f).filter((p) => quem.lider && (p.id === "presenca" || p.id === "deus"));
   return (
     <Secao titulo={`Multiplicação · ${prontas} de ${sm.length} submetas${f === "meninos" || f === "meninas" ? ` (${f})` : ""}`}>
       <Cartao onClick={() => ir("/multiplicacao")}>

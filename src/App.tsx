@@ -156,8 +156,8 @@ const ABAS = [
   { rota: "/interativo", nome: "Interativo", icone: Sparkles },
   { rota: "/mais", nome: "Mais", icone: Menu },
 ];
-/** Para os líderes, a Multiplicação fica na barra no lugar de Palavras (que continua no Início e no Mais). */
-const ABAS_LIDER = ABAS.map((a) => (a.rota === "/palavras" ? { rota: "/multiplicacao", nome: "Multiplicação", icone: Sprout } : a));
+/** Quem vê a Multiplicação (líderes e quem eles liberarem) tem ela na barra no lugar de Palavras, que vai para o Mais. */
+const ABAS_MULT = ABAS.map((a) => (a.rota === "/palavras" ? { rota: "/multiplicacao", nome: "Multiplicação", icone: Sprout } : a));
 
 function Casca({ rota, sair }: { rota: string; sair: () => void }) {
   const { m, v, quem, ir, avisar } = useCelula();
@@ -165,6 +165,7 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
   const [aba, param] = [partes[0] ?? "inicio", partes[1]];
   const abaAtiva =
     { inicio: "/inicio", semana: "/semana", presenca: "/semana", agenda: "/agenda", palavras: "/palavras", interativo: "/interativo", multiplicacao: "/multiplicacao" }[aba] ?? "/mais";
+  const abas = quem.pode("multiplicacao", "ler") ? ABAS_MULT : ABAS;
   const online = m.conexao.conectados > 0;
   const convite = m.conviteValido();
   const esperando = !!m.meuCadastro();
@@ -314,7 +315,7 @@ function Casca({ rota, sair }: { rota: string; sair: () => void }) {
       )}
       {tela}
       <nav className="abas" aria-label="Seções">
-        {(quem.lider ? ABAS_LIDER : ABAS).map((a) => (
+        {abas.map((a) => (
           <button
             key={a.rota}
             type="button"

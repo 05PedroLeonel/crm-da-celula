@@ -11,7 +11,7 @@ export function Mais({ sair }: { sair: () => void }) {
   const itens = [
     { rota: "/perfil", nome: "Meu perfil", icone: UserRound, mostrar: true },
     { rota: "/multiplicacao", nome: "Multiplicação", icone: Sprout, mostrar: quem.pode("multiplicacao", "ler") },
-    { rota: "/palavras", nome: "Palavras e cursos", icone: BookOpen, mostrar: quem.lider },
+    { rota: "/palavras", nome: "Palavras e cursos", icone: BookOpen, mostrar: quem.pode("multiplicacao", "ler") },
     { rota: "/pessoas", nome: "Pessoas", icone: Users, mostrar: true },
     { rota: "/funcoes", nome: "Funções", icone: ListChecks, mostrar: true },
     { rota: "/discipulado", nome: "Discipulado", icone: HeartHandshake, mostrar: true },
