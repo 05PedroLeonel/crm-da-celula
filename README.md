@@ -10,8 +10,9 @@ Site: https://05pedroleonel.github.io/crm-da-celula/
 
 - Site estático no **GitHub Pages**.
 - Dados criptografados (AES-GCM) e assinados (ECDSA) passando por três relays **MQTT públicos** (EMQX, Mosquitto e
-  Eclipse), no mesmo esquema dos outros sites da célula. Cada documento fica retido nos relays; se um relay cair ou
-  perder as mensagens, os outros seguem e qualquer aparelho com uma cópia reenvia sozinho quando ele volta.
+  HiveMQ), no mesmo esquema dos outros sites da célula. Cada documento fica retido nos relays; se um relay cair ou
+  perder as mensagens, os outros seguem e qualquer aparelho com uma cópia reenvia sozinho quando ele volta. Testado
+  num navegador (dez/2026): Mosquitto e HiveMQ guardam as mensagens retidas; o EMQX entrega ao vivo, mas não guardou.
 - **Backup do mês**: o Início do líder lembra de baixar a cópia de segurança quando passa de 30 dias (dá para adiar
   uma semana). A data da última cópia fica no documento dos líderes, então todos os líderes sabem.
 - Vídeos das palavras e cursos ficam no **YouTube como "não listado"**; o site só guarda o link.

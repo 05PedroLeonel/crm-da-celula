@@ -1,4 +1,4 @@
-// Transporte: MQTT por WebSocket TLS em três relays públicos ao mesmo tempo (EMQX, Mosquitto e Eclipse).
+// Transporte: MQTT por WebSocket TLS em três relays públicos ao mesmo tempo (EMQX, Mosquitto e HiveMQ).
 // Os relays só veem mensagens cifradas. Se um cair, os outros seguem; quando ele volta, cada aparelho
 // reenvia o que ele não tem.
 import mqtt from "mqtt";
