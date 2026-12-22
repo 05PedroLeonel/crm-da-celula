@@ -1,15 +1,16 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { ORIGENS_DOS_RELAYS } from "./src/lib/relays.ts";
 
 // Política de segurança de conteúdo do site publicado: só scripts próprios
-// e conexões com o próprio site e os dois relays.
+// e conexões com o próprio site e os relays (a mesma lista que o transporte usa).
 const CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
   "font-src 'self'",
-  "connect-src 'self' wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081",
+  `connect-src 'self' ${ORIGENS_DOS_RELAYS.join(" ")}`,
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'none'",

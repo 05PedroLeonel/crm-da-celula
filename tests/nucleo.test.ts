@@ -354,3 +354,12 @@ test("Painel de acesso: regras gravadas mudam o que cada cargo e função grava"
   assert.equal(v2.eventos.some((e) => e.id === "meu"), false, "membro não marca evento no padrão");
   assert.equal(v2.semana(sid).funcoes.get("lanche")?.quem, "Karine");
 });
+
+test("relays: a CSP do site libera exatamente os relays que o transporte usa", async () => {
+  const { ORIGENS_DOS_RELAYS, RELAYS_PADRAO } = await import("../src/lib/relays.ts");
+  assert.equal(RELAYS_PADRAO.length, 3, "três relays públicos");
+  assert.deepEqual(ORIGENS_DOS_RELAYS, ["wss://broker.emqx.io:8084", "wss://test.mosquitto.org:8081", "wss://mqtt.eclipseprojects.io"]);
+  const { readFile } = await import("node:fs/promises");
+  const config = await readFile(new URL("../vite.config.ts", import.meta.url), "utf8");
+  assert.match(config, /connect-src 'self' \$\{ORIGENS_DOS_RELAYS\.join\(" "\)\}/, "a CSP vem da mesma lista (nada escrito à mão)");
+});

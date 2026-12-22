@@ -4,7 +4,7 @@
 import mqtt from "mqtt";
 import type { MqttClient } from "mqtt";
 
-export const RELAYS_PADRAO = ["wss://broker.emqx.io:8084/mqtt", "wss://test.mosquitto.org:8081/mqtt", "wss://mqtt.eclipseprojects.io/mqtt"];
+export { RELAYS_PADRAO } from "./relays.ts";
 
 export interface EventosRelay {
   mensagem(topico: string, carga: Uint8Array, idx: number): void;
