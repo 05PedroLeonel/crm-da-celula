@@ -16,6 +16,7 @@ import {
   type Avaliacao,
   type Aula,
   type Caminhada,
+  type Cargo,
   type Deus,
   type Grupo,
   type Lado,
@@ -98,6 +99,8 @@ function soLider(m: Motor) {
 export interface Quem {
   /** aparelho com a chave dos líderes (Líder ou LT): tudo liberado */
   lider: boolean;
+  /** aparelho do LT (chave dos líderes, ligado a um líder em treinamento): mexe no acesso de todos, menos no do Líder */
+  lt: boolean;
   eu: string | null;
   pessoa: Pessoa | null;
   /** funções em que é responsável */
@@ -125,7 +128,39 @@ export function quemSou(m: Motor, v: Visao): Quem {
           lider,
           regrasDe: v.regras,
         });
-  return { lider, eu, pessoa, funcoes, acesso, pode: acesso.pode };
+  return { lider, lt: lider && pessoa?.cargo === "lt", eu, pessoa, funcoes, acesso, pode: acesso.pode };
+}
+
+// ------------------------------------------------------------------ o LT e o acesso do Líder
+
+const SO_O_LIDER = "Só o Líder mexe no acesso do Líder.";
+
+function cargoNoDoc(m: Motor, id: string | null | undefined): Cargo | null {
+  if (!id) return null;
+  return valor<Pessoa>(m.doc(m.t.org), `p:${id}`)?.cargo ?? null;
+}
+
+/** Aparelho do LT: tem a chave dos líderes, mas quem está nele é um líder em treinamento. */
+export function souLT(m: Motor): boolean {
+  return !!m.lider && cargoNoDoc(m, m.eu?.id) === "lt";
+}
+
+/**
+ * O LT muda o acesso de todos, menos o do Líder: senha, cargo, link e tirar da célula do Líder só o
+ * próprio Líder mexe. (Na tela: com a visão já pronta, use naoMexeNoLider.)
+ */
+export function ltNaoMexe(m: Motor, alvo: string): boolean {
+  return souLT(m) && cargoNoDoc(m, alvo) === "lider";
+}
+
+/** Para as telas: o aparelho é do LT e a pessoa é o Líder. */
+export function naoMexeNoLider(quem: Quem, v: Visao, alvo: string | null | undefined): boolean {
+  return quem.lt && !!alvo && v.pessoas.get(alvo)?.cargo === "lider";
+}
+
+/** Erro padrão quando o LT tenta mexer no acesso do Líder. */
+export function conferirLT(m: Motor, alvo: string): void {
+  if (ltNaoMexe(m, alvo)) throw new Error(SO_O_LIDER);
 }
 
 // ------------------------------------------------------------------ painel de acesso (só líderes)
@@ -154,6 +189,11 @@ export function mudadoEm(m: Motor, papel: Papel): number | null {
 export function salvarPessoa(m: Motor, id: string, dados: Partial<Pessoa>): void {
   soLider(m);
   const atual = valor<Pessoa>(m.doc(m.t.org), `p:${id}`);
+  // o LT edita o Líder (nome, WhatsApp...), mas não muda o cargo nem tira da célula; e não põe ninguém como Líder
+  if ((dados.cargo !== undefined || dados.ativo === false) && souLT(m)) {
+    if (atual?.cargo === "lider" && ((dados.cargo !== undefined && dados.cargo !== "lider") || dados.ativo === false)) throw new Error(SO_O_LIDER);
+    if (dados.cargo === "lider" && atual?.cargo !== "lider") throw new Error("Só o Líder põe alguém como Líder.");
+  }
   const p: Pessoa = {
     nome: "",
     whats: "",
@@ -172,6 +212,7 @@ export function salvarPessoa(m: Motor, id: string, dados: Partial<Pessoa>): void
 
 export function apagarPessoa(m: Motor, id: string): void {
   soLider(m);
+  conferirLT(m, id);
   m.escrever(m.t.org, { [`p:${id}`]: null });
   m.escrever(m.t.lid, { [`cv:${id}`]: null, [`av:${id}`]: null, [`cam:${id}`]: null });
 }
@@ -192,6 +233,8 @@ export function chaveDoConvite(m: Motor, id: string): JsonWebKey | null {
 /** Cria (ou troca, revogando o anterior) o convite de uma pessoa. */
 export async function gerarConvite(m: Motor, id: string): Promise<JsonWebKey> {
   soLider(m);
+  // trocar o link cancela o antigo: o do Líder, o LT não troca
+  if (chaveDoConvite(m, id)) conferirLT(m, id);
   const par = await C.gerarParAssinatura();
   salvarPessoa(m, id, { chave: par.pub });
   m.escrever(m.t.lid, { [`cv:${id}`]: par.priv });
@@ -282,7 +325,7 @@ export function apagarSemana(m: Motor, sid: string): void {
 export function marcarSemCelula(m: Motor, sid: string, motivo: string): void {
   const v = visaoDe(m);
   const quem = quemSou(m, v);
-  if (!quem.pode("semana", "editar")) throw new Error("Você não tem acesso para mudar a semana. Quem libera é o líder, no Painel de acesso.");
+  if (!quem.pode("semana", "cancelar")) throw new Error("Você não tem acesso para marcar semana sem célula. Quem libera é o líder, no Painel de acesso.");
   const existe = v.semanas.some((s) => s.id === sid);
   if (!existe && !quem.pode("semana", "criar")) throw new Error("Você não tem acesso para abrir semanas.");
   escreverEm(m, "cal", { ...(existe ? {} : { [`s:${sid}`]: { data: sid } }), [`sc:${sid}`]: { motivo: motivo.trim().slice(0, 60) } });
@@ -291,7 +334,7 @@ export function marcarSemCelula(m: Motor, sid: string, motivo: string): void {
 /** Teve (ou vai ter) célula sim: desfaz a marca. Se a semana nunca foi aberta, abre com o padrão. */
 export function desfazerSemCelula(m: Motor, sid: string): void {
   const v = visaoDe(m);
-  if (!quemSou(m, v).pode("semana", "editar")) throw new Error("Você não tem acesso para mudar a semana. Quem libera é o líder, no Painel de acesso.");
+  if (!quemSou(m, v).pode("semana", "cancelar")) throw new Error("Você não tem acesso para marcar semana sem célula. Quem libera é o líder, no Painel de acesso.");
   escreverEm(m, "cal", { [`sc:${sid}`]: null });
   const s = v.semana(sid);
   if (!s.momentos.length && !s.autores.has("cab")) {
@@ -566,6 +609,33 @@ export function ultimosEncontros(v: Visao): Map<string, string> {
 }
 
 // ------------------------------------------------------------------ backup
+
+// ------------------------------------------------------------------ cópia de segurança (backup)
+
+export interface UltimoBackup {
+  t: number;
+  /** quem baixou (null = aparelho de líder sem pessoa) */
+  por: string | null;
+}
+
+/** Quando a última cópia foi baixada. Fica no documento dos líderes: todos os aparelhos de líder sabem. */
+export function ultimoBackup(m: Motor): UltimoBackup | null {
+  const b = valor<UltimoBackup>(m.doc(m.t.lid), "backup");
+  return b && typeof b.t === "number" ? b : null;
+}
+
+/** Baixa a cópia de segurança e anota a data (o lembrete do Início volta 30 dias depois). */
+export function baixarBackup(m: Motor): void {
+  soLider(m);
+  baixarJson(`gestao-celula-${hojeISO()}.json`, m.exportarBackup());
+  m.escrever(m.t.lid, { backup: { t: Date.now(), por: m.eu?.id ?? null } satisfies UltimoBackup });
+}
+
+/** Dias desde o último backup (null = nunca). */
+export function diasSemBackup(m: Motor, agora = Date.now()): number | null {
+  const b = ultimoBackup(m);
+  return b ? Math.max(0, Math.floor((agora - b.t) / 86_400_000)) : null;
+}
 
 export function baixarJson(nome: string, dados: unknown): void {
   const blob = new Blob([JSON.stringify(dados)], { type: "application/json" });

@@ -111,3 +111,27 @@ test("aviso para o grupo e o motivo sugerido pela data", () => {
   assert.equal(motivoSugerido("2026-12-31"), "Ano Novo");
   assert.equal(motivoSugerido("2026-12-18"), "");
 });
+
+test("Painel de acesso: 'Marcar semana sem célula' é uma ação à parte de 'Mudar a semana'", () => {
+  const cal: Doc = { "s:2026-12-18": e({ data: "2026-12-18" }), "s:2026-12-25": e({ data: "2026-12-25" }) };
+  const pessoas = new Map<string, Doc>([
+    ["karine", { "cal|sc:2026-12-18": e({ motivo: "Feriado" }) }],
+    ["bia", { "cal|sc:2026-12-25": e({ motivo: "Natal" }) }],
+  ]);
+  const com = (regras: Record<string, unknown>): Fontes => {
+    const f = celula(cal, pessoas);
+    const cfg: Doc = { ...(f.cfg ?? {}) };
+    for (const [papel, r] of Object.entries(regras)) cfg[`acesso:${papel}`] = e(r);
+    return { ...f, cfg };
+  };
+  // o membro ganha só "Marcar semana sem célula"; o núcleo perde só ela
+  const v = montarVisao(com({ "cargo:membro": { semana: { ler: "sim", cancelar: "sim" } }, "cargo:nucleo": { semana: { ler: "sim", editar: "sim", cancelar: "nao" } } }));
+  assert.equal(v.semana("2026-12-18").semCelula?.motivo, "Feriado", "membro com a ação: vale");
+  assert.equal(v.semana("2026-12-25").semCelula, null, "núcleo sem a ação: não vale, mesmo mudando a semana");
+  assert.equal(v.acesso("karine").pode("semana", "editar"), false, "marcar sem célula não libera mudar horário e local");
+  // regra gravada antes da ação existir: quem mudava a semana continua marcando
+  const antiga = montarVisao(com({ "cargo:membro": { semana: { ler: "sim", editar: "sim" } } }));
+  assert.equal(antiga.semana("2026-12-18").semCelula?.motivo, "Feriado");
+  assert.equal(antiga.acesso("karine").pode("semana", "cancelar"), true);
+});
+

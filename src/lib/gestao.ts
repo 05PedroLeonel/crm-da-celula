@@ -15,7 +15,7 @@ import {
   type AcessoSala,
 } from "./acesso.ts";
 import { hex, utf8 } from "./b64.ts";
-import { chaveDoConvite, gerarConvite, visaoAgora } from "./acoes.ts";
+import { chaveDoConvite, conferirLT, gerarConvite, ltNaoMexe, visaoAgora } from "./acoes.ts";
 import { fecharCofre, ITERACOES_COFRE, novaCelula, type ChavePessoal } from "./celula.ts";
 import * as C from "./crypto.ts";
 import { valor } from "./doc.ts";
@@ -191,6 +191,8 @@ function assinaturaDaPessoa(m: Motor, id: string): string {
 
 export async function definirSenhaDaPessoa(m: Motor, id: string, senha: string, iteracoes = ITERACOES_ACESSO): Promise<void> {
   soLider(m);
+  // a senha do Líder, o LT não troca (refazer com a mesma senha, quando o cargo ou a chave mudam, pode)
+  if (ltNaoMexe(m, id) && registroDe(m, id)?.senha !== senha) throw new Error("Só o Líder mexe no acesso do Líder.");
   const p = visaoAgora(m).pessoas.get(id);
   if (!p) throw new Error("Pessoa não encontrada");
   fixarNomeDeEntrada(m);
@@ -216,6 +218,7 @@ export async function definirSenhaDaPessoa(m: Motor, id: string, senha: string, 
 /** Tira o acesso por senha. Para quem não é líder, troca também a chave (o aparelho antigo para de valer). */
 export async function tirarSenhaDaPessoa(m: Motor, id: string): Promise<void> {
   soLider(m);
+  conferirLT(m, id);
   const p = visaoAgora(m).pessoas.get(id);
   gravarRegistro(m, id, null);
   if (p && !CARGOS_LIDER.has(p.cargo)) await gerarConvite(m, id);

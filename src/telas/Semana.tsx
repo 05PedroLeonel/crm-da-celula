@@ -669,7 +669,7 @@ function AbrirOutra() {
         <Botao icone={Plus} largo desativado={!livre} onClick={() => acao(() => ir(`/semana/${abrirSemana(m, data)}`), "Semana aberta")}>
           Abrir semana de {dataValida(data) ? dataLonga(data).toLowerCase() : "…"}
         </Botao>
-        {quem.pode("semana", "editar") && (
+        {quem.pode("semana", "cancelar") && (
           <Botao icone={CalendarX} tipo="fantasma" largo desativado={!livre} onClick={() => setSemCelula(true)}>
             {textoSemCelula(jaPassou({ data, inicio: v.padrao.inicio }))} nesse dia
           </Botao>

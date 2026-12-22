@@ -1,6 +1,6 @@
-import { Cake, KeyRound, Link, Pencil, Phone, QrCode, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
+import { Cake, KeyRound, Link, Lock, Pencil, Phone, QrCode, RefreshCw, Search, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { apagarPessoa, gerarConvite, linkConvite, novoId, salvarPessoa } from "../lib/acoes.ts";
+import { apagarPessoa, gerarConvite, linkConvite, naoMexeNoLider, novoId, salvarPessoa } from "../lib/acoes.ts";
 import { cadastroDe, cadastrosGuardados } from "../lib/cadastro.ts";
 import { CARGOS_COM_SENHA, nomeDeEntrada, registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
@@ -41,6 +41,11 @@ export function Pessoas() {
   // Todo mundo faz o cadastro, inclusive os líderes: quem ainda não fez aparece marcado.
   const comCadastro = new Set(guardados.map((c) => c.id));
   const semCadastro = quem.lider ? [...v.pessoas.entries()].filter(([id, p]) => p.ativo && !comCadastro.has(id)).length : 0;
+  // Sem cadastro já diz tudo (o cadastro pede o celular): "sem WhatsApp" só aparece para quem já fez.
+  const marcas = (id: string, p: Pessoa) => {
+    const semCad = !comCadastro.has(id);
+    return { semCadastro: semCad, semWhats: !semCad && p.cargo !== "visitante" && !p.whats, semLink: p.cargo !== "visitante" && !p.chave };
+  };
   const [busca, setBusca] = useState("");
   const [nova, setNova] = useState(false);
   const [verInativos, setVerInativos] = useState(false);
@@ -131,11 +136,11 @@ export function Pessoas() {
                       {fs.length ? fs.join(", ") : "Sem função fixa"}
                       {p.aniv ? ` · 🎂 ${anivParaTela(p.aniv)}` : ""}
                     </div>
-                    {quem.lider && ((p.cargo !== "visitante" && (!p.whats || !p.chave)) || !comCadastro.has(id)) && (
+                    {quem.lider && (marcas(id, p).semCadastro || marcas(id, p).semWhats || marcas(id, p).semLink) && (
                       <div className="marcas">
-                        {!comCadastro.has(id) && <Tag cor="amarela">sem cadastro</Tag>}
-                        {p.cargo !== "visitante" && !p.whats && <Tag cor="amarela">sem WhatsApp</Tag>}
-                        {p.cargo !== "visitante" && !p.chave && <Tag cor="vermelha">sem link</Tag>}
+                        {marcas(id, p).semCadastro && <Tag cor="amarela">sem cadastro</Tag>}
+                        {marcas(id, p).semWhats && <Tag cor="amarela">sem WhatsApp</Tag>}
+                        {marcas(id, p).semLink && <Tag cor="vermelha">sem link</Tag>}
                       </div>
                     )}
                   </div>
@@ -161,7 +166,9 @@ export function Pessoas() {
 }
 
 function EditarPessoa({ id, inicial, fechar, aoCriar }: { id: string; inicial?: Pessoa; fechar: () => void; aoCriar?: (id: string) => void }) {
-  const { m, v } = useCelula();
+  const { m, v, quem, avisar } = useCelula();
+  const cargoTravado = naoMexeNoLider(quem, v, inicial ? id : null);
+  const cargos = quem.lt && !cargoTravado ? CARGOS.filter((c) => c.id !== "lider") : CARGOS;
   const [grupo, setGrupo] = useState<Grupo | "">(inicial?.grupo ?? "");
   const acao = useAcao();
   const [nome, setNome] = useState(inicial?.nome ?? "");
@@ -196,7 +203,16 @@ function EditarPessoa({ id, inicial, fechar, aoCriar }: { id: string; inicial?: 
       <Campo rotulo="Nome" valor={nome} mudar={setNome} autoFocus />
       <Campo rotulo="WhatsApp" valor={whats} mudar={setWhats} inputMode="tel" placeholder="(31) 99999-9999" />
       <Campo rotulo="Aniversário (dia/mês)" valor={aniv} mudar={setAniv} placeholder="25/03" inputMode="numeric" dica={anivOk ? undefined : "Use dia/mês, ex.: 25/03"} max={5} />
-      <Seletor rotulo="Cargo" valor={cargo} mudar={setCargo} opcoes={CARGOS.map((c) => ({ valor: c.id, nome: `${c.nome} — ${c.descricao}` }))} />
+      {cargoTravado ? (
+        <div className="campo">
+          <span className="campo-rotulo">Cargo</span>
+          <button type="button" className="valor-travado" onClick={() => avisar("Só o Líder mexe no acesso do Líder.")}>
+            <Lock size={14} aria-hidden /> Líder. Só o próprio Líder muda o cargo dele.
+          </button>
+        </div>
+      ) : (
+        <Seletor rotulo="Cargo" valor={cargo} mudar={setCargo} opcoes={cargos.map((c) => ({ valor: c.id, nome: `${c.nome} — ${c.descricao}` }))} />
+      )}
       {v.separarGrupos && (
         <div className="campo">
           <span className="campo-rotulo">Lado (quem marca a presença e planeja)</span>
@@ -226,6 +242,8 @@ export function PessoaDetalhe({ id }: { id: string }) {
   const etapa = quem.lider ? etapaDe(v, id) : null;
   const lado = ladoDe(v, id);
   const cad = quem.lider ? cadastroDe(m, id) : null;
+  // o LT mexe no acesso de todos, menos no do Líder
+  const doLider = naoMexeNoLider(quem, v, id);
 
   return (
     <Tela
@@ -288,7 +306,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
 
       {quem.lider && (
         <Secao titulo="Como entra">
-          <Cartao onClick={() => ir("/config")}>
+          <Cartao onClick={doLider ? undefined : () => ir("/config")}>
             <div className="linha-icone">
               <KeyRound size={20} aria-hidden />
               <div>
@@ -296,7 +314,9 @@ export function PessoaDetalhe({ id }: { id: string }) {
                   registroDe(m, id) ? (
                     <>
                       <strong>Com a senha dela</strong>
-                      <div className="dica">Célula “{nomeDeEntrada(m)}”, nome “{registroDe(m, id)?.nome}”. Ver ou trocar em Configurações.</div>
+                      <div className="dica">
+                        Célula “{nomeDeEntrada(m)}”, nome “{registroDe(m, id)?.nome}”. {doLider ? "Só o Líder vê e troca a senha dele." : "Ver ou trocar em Configurações."}
+                      </div>
                     </>
                   ) : (
                     <>
@@ -321,7 +341,17 @@ export function PessoaDetalhe({ id }: { id: string }) {
         </Secao>
       )}
 
-      {quem.lider && (
+      {quem.lider && doLider && (
+        <Secao titulo="Link pessoal">
+          <Cartao>
+            <p className="acesso-fixo">
+              <Lock size={15} aria-hidden /> Só o Líder mexe no acesso do Líder: link, senha e cargo.
+            </p>
+          </Cartao>
+        </Secao>
+      )}
+
+      {quem.lider && !doLider && (
         <Secao titulo="Link pessoal" dica="Outro jeito de entrar: o link já abre o site com o nome da pessoa, sem precisar de senha.">
           <Cartao>
             {link ? (
@@ -351,7 +381,7 @@ export function PessoaDetalhe({ id }: { id: string }) {
         </Secao>
       )}
 
-      {quem.lider && (
+      {quem.lider && !doLider && (
         <div className="rodape-tela botoes">
           <Botao
             tipo="fantasma"

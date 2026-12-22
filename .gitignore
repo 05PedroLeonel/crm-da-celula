@@ -4,3 +4,8 @@ dist/
 *.log
 .claude/
 tsconfig.tsbuildinfo
+
+# testes de tela (e2e/rodar.sh)
+public/lideres-e2e.json
+e2e/saida/
+__pycache__/

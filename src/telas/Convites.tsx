@@ -1,9 +1,9 @@
 import { Link, Pencil } from "lucide-react";
 import { useState } from "react";
-import { chaveDoConvite, gerarConvite, linkConvite } from "../lib/acoes.ts";
+import { chaveDoConvite, gerarConvite, linkConvite, naoMexeNoLider } from "../lib/acoes.ts";
 import { linkWhats, mensagemDeConvite } from "../lib/mensagem.ts";
 import { nomeCargo } from "../lib/modelo.ts";
-import { Botao, BotaoCopiar, BotaoWhats, Cartao, FotoPessoa, Tag, Tela, Vazio } from "../ui/comum.tsx";
+import { Botao, BotaoCopiar, BotaoWhats, Cartao, FotoPessoa, Tag, Tela, Trancado, Vazio } from "../ui/comum.tsx";
 import { useAcao, useCelula } from "../ui/contexto.tsx";
 
 /** Links pessoais: é por eles que cada pessoa entra com o próprio nome (sem senha e sem cadastro). */
@@ -66,7 +66,11 @@ export function Convites() {
                   {!p.whats && <Tag cor="amarela">sem WhatsApp</Tag>}
                 </div>
                 <div className="botoes">
-                  {link ? (
+                  {naoMexeNoLider(quem, v, id) ? (
+                    <span className="trancado-rotulo">
+                      <Trancado texto="Só o Líder mexe no acesso do Líder" /> O link do Líder, só ele mexe
+                    </span>
+                  ) : link ? (
                     <>
                       {p.whats ? (
                         <BotaoWhats pequeno href={linkWhats(p.whats, mensagemDeConvite(v, id, link))}>

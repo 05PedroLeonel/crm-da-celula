@@ -132,6 +132,49 @@ try {
   await mc.definirPessoa({ id: r3.dados.pessoa, priv: r3.dados.priv as JsonWebKey });
   mc.conectar();
   await esperar("Catarina vê a senha da sala no doc dos líderes", () => mc.acessos().some((a) => a.chave === "acesso:sala"));
+
+  // O LT muda o acesso de todos, menos o do Líder (senha, cargo, link e tirar da célula).
+  const lucas = Acoes.novoId();
+  Acoes.salvarPessoa(lider, lucas, { nome: "Lucas Lima", cargo: "lt" });
+  await definirSenhaDaPessoa(lider, lucas, "senha do lucas", IT);
+  await lider.publicarPendentes();
+  const rl = await entrar(nomeCelula, "Lucas Lima", "senha do lucas", URLS, IT);
+  if (rl.status !== "pessoa" || !rl.dados.lider) throw new Error("lucas");
+  const ml = await Motor.abrir(await abrirToken(rl.dados.token), URLS);
+  motores.push(ml);
+  await ml.assumirLideranca(rl.dados.lider);
+  await ml.definirPessoa({ id: rl.dados.pessoa, priv: rl.dados.priv as JsonWebKey });
+  ml.conectar();
+  await esperar("Lucas (LT) recebe as pessoas e o doc dos líderes", () => {
+    const v = Acoes.visaoAgora(ml);
+    return v.pessoas.get(eu.id)?.cargo === "lider" && v.pessoas.get(lucas)?.cargo === "lt" && ml.acessos().some((a) => a.chave === `acesso:${eu.id}`);
+  });
+  assert.ok(Acoes.souLT(ml) && !Acoes.souLT(lider), "o aparelho do Lucas é de LT; o do Pedro, não");
+  assert.ok(Acoes.ltNaoMexe(ml, eu.id) && !Acoes.ltNaoMexe(ml, bia) && !Acoes.ltNaoMexe(lider, eu.id));
+  assert.throws(() => Acoes.salvarPessoa(ml, eu.id, { cargo: "membro" }), /Só o Líder mexe/);
+  assert.throws(() => Acoes.salvarPessoa(ml, eu.id, { ativo: false }), /Só o Líder mexe/);
+  assert.throws(() => Acoes.apagarPessoa(ml, eu.id), /Só o Líder mexe/);
+  assert.throws(() => Acoes.salvarPessoa(ml, bia, { cargo: "lider" }), /Só o Líder põe/);
+  await assert.rejects(definirSenhaDaPessoa(ml, eu.id, "outra senha qualquer", IT), /Só o Líder mexe/);
+  await assert.rejects(tirarSenhaDaPessoa(ml, eu.id), /Só o Líder mexe/);
+  if (Acoes.chaveDoConvite(ml, eu.id)) await assert.rejects(Acoes.gerarConvite(ml, eu.id), /Só o Líder mexe/);
+  // o resto o LT mexe: os dados do Líder (sem o cargo), o cargo dos outros, e refazer a senha do Líder com a mesma senha
+  Acoes.salvarPessoa(ml, eu.id, { whats: "31 99999-0000", cargo: "lider" });
+  Acoes.salvarPessoa(ml, bia, { cargo: "braco" });
+  await definirSenhaDaPessoa(ml, eu.id, "senha da celula", IT);
+  await ml.publicarPendentes();
+  await esperar("o Pedro vê o que o Lucas mudou", () => {
+    const v = Acoes.visaoAgora(lider);
+    return v.pessoas.get(bia)?.cargo === "braco" && v.pessoas.get(eu.id)?.whats === "31 99999-0000" && v.pessoas.get(eu.id)?.cargo === "lider";
+  });
+  assert.equal((await entrar(nomeCelula, "Pedro Alves", "senha da celula", URLS, IT)).status, "pessoa", "a senha do Pedro continua a mesma");
+  // e o Líder muda o próprio acesso normalmente
+  await definirSenhaDaPessoa(lider, eu.id, "senha nova do pedro", IT);
+  await lider.publicarPendentes();
+  await new Promise((r) => setTimeout(r, 800));
+  assert.equal((await entrar(nomeCelula, "Pedro Alves", "senha nova do pedro", URLS, IT)).status, "pessoa");
+  log("ok: o LT mexe no acesso de todos, menos no do Líder");
+
   for (const m of motores) for (const a of m.acessos()) topicos.add(a.topico);
   log("TUDO CERTO");
 } finally {

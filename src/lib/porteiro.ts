@@ -99,10 +99,10 @@ export async function conferirSenhaLider(arquivo: ArquivoLideres, senha: string)
   return null;
 }
 
-/** Baixa o arquivo das senhas de líder publicado com o site. */
-export async function carregarLideres(base: string): Promise<ArquivoLideres | null> {
+/** Baixa o arquivo das senhas de líder publicado com o site (nos testes de tela, outro arquivo: ver e2e/). */
+export async function carregarLideres(base: string, nome = "lideres.json"): Promise<ArquivoLideres | null> {
   try {
-    const r = await fetch(new URL("lideres.json", base), { cache: "no-cache" });
+    const r = await fetch(new URL(nome, base), { cache: "no-cache" });
     if (!r.ok) return null;
     const x: unknown = await r.json();
     return arquivoLideresValido(x) ? x : null;

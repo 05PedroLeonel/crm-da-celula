@@ -1,7 +1,8 @@
-// Reuniões interativas: os projetos para o líder fazer junto com a célula, em cartões 3D.
-// No celular, os cartões giram enquanto desliza; no computador, inclinam seguindo o mouse.
-import { ArrowUpRight, ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useEffect, useId, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode } from "react";
+// Reuniões interativas: os projetos para o líder fazer junto com a célula, no jeito de um app de filmes
+// (cartaz em destaque no topo e fileiras que deslizam para o lado), com as cores da Gestão (azul-marinho
+// e amarelo). Tocar num cartaz abre os detalhes; o botão Abrir leva ao site do projeto.
+import { Info, KeyRound, MousePointerClick, Play, Plus, QrCode, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { PROJETOS, type Projeto } from "../lib/projetos.ts";
 
 // ------------------------------------------------------------------ artes (três camadas cada: fundo, meio e frente)
@@ -306,80 +307,205 @@ function arteGenerica(id: string, cor: string): Arte {
   };
 }
 
-// ------------------------------------------------------------------ cartão
+// ------------------------------------------------------------------ arte de um projeto (as três camadas num desenho só)
 
-function Poster({ p, ativo }: { p: Projeto; ativo: boolean }) {
+/** Recortes da arte (em pé, 300×420) para os cartazes deitados: a parte de cima, onde ficam a cruz, o troféu e a bússola. */
+const DEITADO: [number, number] = [35, 169];
+const CAPA: [number, number] = [30, 188];
+
+function ArteProjeto({ p, className, recorte }: { p: Projeto; className?: string; recorte?: [number, number] }) {
   const id = useId().replace(/:/g, "");
   const arte = (ARTES[p.id] ?? ((x: string) => arteGenerica(x, p.cor)))(id);
-  const inclinar = (e: PointerEvent<HTMLAnchorElement>) => {
-    if (e.pointerType !== "mouse") return;
-    const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--tx", (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3));
-    e.currentTarget.style.setProperty("--ty", (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
-  };
-  const soltar = (e: PointerEvent<HTMLAnchorElement>) => {
-    e.currentTarget.style.setProperty("--tx", "0");
-    e.currentTarget.style.setProperty("--ty", "0");
-  };
   return (
-    <a
-      className={`poster${ativo ? " poster-ativo" : ""}`}
-      href={p.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      style={{ "--cor": p.cor } as CSSProperties}
-      aria-label={`${p.titulo}: ${p.resumo} Abre o projeto em outra aba.`}
-      onPointerMove={inclinar}
-      onPointerLeave={soltar}
-    >
-      <span className="poster-giro">
-        <span className="poster-corpo">
-          <svg className="poster-camada camada-fundo" viewBox={VB} preserveAspectRatio="xMidYMid slice" aria-hidden>
-            {arte.fundo}
-          </svg>
-          <svg className="poster-camada camada-meio" viewBox={VB} preserveAspectRatio="xMidYMid slice" aria-hidden>
-            {arte.meio}
-          </svg>
-          <svg className="poster-camada camada-frente" viewBox={VB} preserveAspectRatio="xMidYMid slice" aria-hidden>
-            {arte.frente}
-          </svg>
-          <span className="poster-sombra" aria-hidden />
-          <span className="poster-lingueta" aria-hidden />
-          <span className="poster-categoria">{p.categoria}</span>
-          <span className="poster-texto">
-            <strong className="poster-titulo">{p.titulo}</strong>
-            <span className="poster-chamada">{p.chamada}</span>
-            <span className="poster-resumo">{p.resumo}</span>
-            <span className="poster-rodape">
-              <span className="poster-tags">
-                {p.tags.map((t) => (
-                  <span key={t}>{t}</span>
-                ))}
-              </span>
-              <span className="poster-abrir" aria-hidden>
-                <ArrowUpRight size={18} strokeWidth={2.4} />
-              </span>
-            </span>
-          </span>
-          <span className="poster-brilho" aria-hidden />
-        </span>
-      </span>
-    </a>
+    <svg className={className} viewBox={recorte ? `0 ${recorte[0]} 300 ${recorte[1]}` : VB} preserveAspectRatio="xMidYMid slice" aria-hidden>
+      {arte.fundo}
+      {arte.meio}
+      {arte.frente}
+    </svg>
   );
 }
 
-function PosterEmBreve({ ativo }: { ativo: boolean }) {
+const reduzMovimento = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+// ------------------------------------------------------------------ destaque (o cartaz grande do topo)
+
+function Destaque({ projetos, abrir }: { projetos: Projeto[]; abrir: (p: Projeto) => void }) {
+  const [i, setI] = useState(0);
+  const [pausado, setPausado] = useState(false);
+  const inicio = useRef<number | null>(null);
+  const total = projetos.length;
+
+  // passa sozinho a cada 7 segundos, até a pessoa mexer
+  useEffect(() => {
+    if (pausado || total < 2 || reduzMovimento()) return;
+    const t = setInterval(() => setI((x) => (x + 1) % total), 7_000);
+    return () => clearInterval(t);
+  }, [pausado, total]);
+
+  const irPara = (k: number) => {
+    setPausado(true);
+    setI(((k % total) + total) % total);
+  };
+  const soltar = (x: number) => {
+    if (inicio.current === null) return;
+    const dx = x - inicio.current;
+    inicio.current = null;
+    if (Math.abs(dx) > 45) irPara(i + (dx < 0 ? 1 : -1));
+  };
+  const p = projetos[i];
   return (
-    <div className={`poster poster-breve${ativo ? " poster-ativo" : ""}`}>
-      <span className="poster-giro">
-        <span className="poster-corpo">
-          <span className="breve-mais" aria-hidden>
-            <Plus size={30} strokeWidth={2} />
+    <section className="nf-destaque" aria-label="Em destaque" aria-roledescription="carrossel">
+      <div
+        className="nf-destaque-cartao"
+        style={{ "--cor": p.cor } as CSSProperties}
+        onPointerDown={(e) => (inicio.current = e.clientX)}
+        onPointerUp={(e) => soltar(e.clientX)}
+        onPointerCancel={() => (inicio.current = null)}
+      >
+        {projetos.map((x, k) => (
+          <ArteProjeto key={x.id} p={x} className={`nf-destaque-arte${k === i ? " nf-ligado" : ""}`} />
+        ))}
+        <span className="nf-destaque-sombra" aria-hidden />
+        <div className="nf-destaque-info" aria-live="polite">
+          <span className="nf-selo">
+            <span aria-hidden /> Projeto da célula
           </span>
-          <strong className="poster-titulo">Novos projetos</strong>
-          <span className="breve-texto">Os próximos projetos para fazer com a célula vão aparecer aqui.</span>
+          <h2 className="nf-destaque-titulo">{p.titulo}</h2>
+          <p className="nf-generos">{[p.categoria, ...p.tags].join(" • ")}</p>
+          <div className="nf-botoes">
+            <a className="nf-botao nf-botao-abrir" href={p.url} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${p.titulo} em outra aba`}>
+              <Play size={19} fill="currentColor" aria-hidden /> Abrir
+            </a>
+            <button type="button" className="nf-botao nf-botao-info" onClick={() => abrir(p)}>
+              <Info size={19} aria-hidden /> Saiba mais
+            </button>
+          </div>
+        </div>
+      </div>
+      {total > 1 && (
+        <div className="nf-pontos" role="tablist" aria-label="Escolher o destaque">
+          {projetos.map((x, k) => (
+            <button
+              key={x.id}
+              type="button"
+              role="tab"
+              aria-selected={k === i}
+              aria-label={x.titulo}
+              className={k === i ? `nf-ponto nf-ponto-ligado${pausado ? "" : " nf-ponto-andando"}` : "nf-ponto"}
+              onClick={() => irPara(k)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ fileiras
+
+function Fileira({ id, titulo, children }: { id: string; titulo: string; children: ReactNode }) {
+  return (
+    <section className="nf-fileira" id={id} aria-label={titulo}>
+      <h2 className="nf-fileira-titulo">{titulo}</h2>
+      <ul className="nf-trilho">{children}</ul>
+    </section>
+  );
+}
+
+function Poster({ p, abrir }: { p: Projeto; abrir: (p: Projeto) => void }) {
+  return (
+    <li>
+      <button type="button" className="nf-poster" style={{ "--cor": p.cor } as CSSProperties} onClick={() => abrir(p)} aria-label={`${p.titulo}: ${p.chamada}`}>
+        <ArteProjeto p={p} className="nf-poster-arte" />
+        <span className="nf-poster-sombra" aria-hidden />
+        <span className="nf-poster-titulo">{p.titulo}</span>
+      </button>
+    </li>
+  );
+}
+
+function PosterEmBreve() {
+  return (
+    <li>
+      <div className="nf-poster nf-poster-breve">
+        <span className="nf-breve-faixa">Em breve</span>
+        <Plus size={30} strokeWidth={2} aria-hidden />
+        <strong>Novos projetos</strong>
+        <span>Os próximos vão aparecer aqui.</span>
+      </div>
+    </li>
+  );
+}
+
+function Paisagem({ p, abrir }: { p: Projeto; abrir: (p: Projeto) => void }) {
+  return (
+    <li>
+      <button type="button" className="nf-paisagem" style={{ "--cor": p.cor } as CSSProperties} onClick={() => abrir(p)} aria-label={`${p.categoria}: ${p.titulo}`}>
+        <ArteProjeto p={p} className="nf-paisagem-arte" recorte={DEITADO} />
+        <span className="nf-paisagem-sombra" aria-hidden />
+        <span className="nf-paisagem-info">
+          <span className="nf-paisagem-cat">{p.categoria}</span>
+          <strong>{p.chamada}</strong>
+          <span className="nf-paisagem-nome">{p.titulo}</span>
         </span>
-      </span>
+      </button>
+    </li>
+  );
+}
+
+const PASSOS = [
+  { icone: MousePointerClick, titulo: "Escolha o projeto", texto: "Toque no cartaz e abra o site do projeto." },
+  { icone: KeyRound, titulo: "Entre como líder", texto: "Use a sala da sua célula ou crie uma nova lá dentro." },
+  { icone: QrCode, titulo: "Mostre o QR Code", texto: "Cada um entra pelo próprio celular e participa ao vivo." },
+];
+
+// ------------------------------------------------------------------ detalhes de um projeto
+
+function Detalhes({ p, fechar }: { p: Projeto; fechar: () => void }) {
+  const botaoFechar = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    botaoFechar.current?.focus();
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar();
+    window.addEventListener("keydown", tecla);
+    const antes = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", tecla);
+      document.body.style.overflow = antes;
+    };
+  }, [fechar]);
+  return (
+    <div className="nf-modal" role="dialog" aria-modal="true" aria-label={p.titulo} onClick={fechar}>
+      <div className="nf-modal-caixa" style={{ "--cor": p.cor } as CSSProperties} onClick={(e) => e.stopPropagation()}>
+        <div className="nf-modal-capa">
+          <ArteProjeto p={p} className="nf-modal-arte" recorte={CAPA} />
+          <span className="nf-modal-sombra" aria-hidden />
+          <button ref={botaoFechar} type="button" className="nf-fechar" onClick={fechar} aria-label="Fechar">
+            <X size={20} aria-hidden />
+          </button>
+          <h2 className="nf-modal-titulo">{p.titulo}</h2>
+        </div>
+        <div className="nf-modal-corpo">
+          <p className="nf-modal-meta">
+            <span className="nf-modal-cat">{p.categoria}</span> · Ao vivo, cada um no celular
+          </p>
+          <a className="nf-botao nf-botao-abrir nf-botao-largo" href={p.url} target="_blank" rel="noopener noreferrer">
+            <Play size={19} fill="currentColor" aria-hidden /> Abrir o projeto
+          </a>
+          <p className="nf-modal-chamada">{p.chamada}</p>
+          <p className="nf-modal-resumo">{p.resumo}</p>
+          <p className="nf-modal-tags">
+            <span>Destaques:</span> {p.tags.join(", ")}
+          </p>
+          <ol className="nf-modal-passos">
+            {PASSOS.map((x) => (
+              <li key={x.titulo}>
+                <strong>{x.titulo}</strong> {x.texto}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </div>
     </div>
   );
 }
@@ -387,108 +513,64 @@ function PosterEmBreve({ ativo }: { ativo: boolean }) {
 // ------------------------------------------------------------------ tela
 
 export function Interativo() {
-  const trilho = useRef<HTMLDivElement>(null);
-  const [ativo, setAtivo] = useState(0);
-  const total = PROJETOS.length + 1;
-
-  // Cada cartão sabe a que distância está do centro (--d): é isso que gira e mexe as camadas.
-  useEffect(() => {
-    const el = trilho.current;
-    if (!el) return;
-    let quadro = 0;
-    const atualizar = () => {
-      quadro = 0;
-      const centro = el.scrollLeft + el.clientWidth / 2;
-      let melhor = 0;
-      let menor = Infinity;
-      el.querySelectorAll<HTMLElement>(".poster").forEach((c, i) => {
-        const d = Math.max(-1.6, Math.min(1.6, (c.offsetLeft + c.offsetWidth / 2 - centro) / c.offsetWidth));
-        c.style.setProperty("--d", d.toFixed(3));
-        c.style.setProperty("--ad", Math.abs(d).toFixed(3));
-        if (Math.abs(d) < menor) {
-          menor = Math.abs(d);
-          melhor = i;
-        }
-      });
-      setAtivo(melhor);
-    };
-    const agendar = () => {
-      if (!quadro) quadro = requestAnimationFrame(atualizar);
-    };
-    atualizar();
-    el.addEventListener("scroll", agendar, { passive: true });
-    window.addEventListener("resize", agendar);
-    return () => {
-      el.removeEventListener("scroll", agendar);
-      window.removeEventListener("resize", agendar);
-      cancelAnimationFrame(quadro);
-    };
-  }, []);
-
-  const irPara = (i: number) => {
-    const el = trilho.current;
-    const c = el?.querySelectorAll<HTMLElement>(".poster")[Math.max(0, Math.min(total - 1, i))];
-    if (el && c) el.scrollTo({ left: c.offsetLeft + c.offsetWidth / 2 - el.clientWidth / 2, behavior: "smooth" });
-  };
-
+  const [aberto, setAberto] = useState<Projeto | null>(null);
+  const fechar = useCallback(() => setAberto(null), []);
+  const irPara = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: reduzMovimento() ? "auto" : "smooth", block: "start" });
   return (
     <main className="tela interativo">
-      <header className="int-topo">
-        <span className="int-selo">Para os líderes</span>
-        <h1>Reuniões interativas</h1>
-        <p>Projetos para fazer junto com a célula. O líder conduz e cada um participa pelo próprio celular.</p>
+      <header className="nf-topo">
+        <div className="nf-marca">
+          <span className="nf-logo">Interativo</span>
+          <span className="nf-para">Para os líderes</span>
+        </div>
+        <p>Reuniões para fazer junto com a célula: o líder conduz e cada um participa pelo próprio celular.</p>
+        <nav className="nf-chips" aria-label="Ir para">
+          <button type="button" onClick={() => irPara("nf-projetos")}>
+            Projetos
+          </button>
+          <button type="button" onClick={() => irPara("nf-momentos")}>
+            Para cada momento
+          </button>
+          <button type="button" onClick={() => irPara("nf-como")}>
+            Como usar
+          </button>
+        </nav>
       </header>
 
-      <section className="int-secao" aria-label="Projetos">
-        <div className="int-secao-topo">
-          <h2>Projetos da célula</h2>
-          <div className="int-setas">
-            <button type="button" onClick={() => irPara(ativo - 1)} disabled={ativo === 0} aria-label="Projeto anterior">
-              <ChevronLeft size={20} aria-hidden />
-            </button>
-            <button type="button" onClick={() => irPara(ativo + 1)} disabled={ativo === total - 1} aria-label="Próximo projeto">
-              <ChevronRight size={20} aria-hidden />
-            </button>
-          </div>
-        </div>
-        <div className="int-trilho" ref={trilho}>
-          {PROJETOS.map((p, i) => (
-            <Poster key={p.id} p={p} ativo={ativo === i} />
-          ))}
-          <PosterEmBreve ativo={ativo === PROJETOS.length} />
-        </div>
-        <div className="int-pontos" role="tablist" aria-label="Escolher projeto">
-          {Array.from({ length: total }, (_, i) => (
-            <button
-              key={i}
-              type="button"
-              role="tab"
-              aria-selected={ativo === i}
-              aria-label={i < PROJETOS.length ? PROJETOS[i].titulo : "Novos projetos"}
-              className={ativo === i ? "int-ponto int-ponto-ativo" : "int-ponto"}
-              onClick={() => irPara(i)}
-            />
-          ))}
-        </div>
-      </section>
+      <Destaque projetos={PROJETOS} abrir={setAberto} />
 
-      <section className="int-como" aria-label="Como usar">
-        <h2>Como levar para a sua célula</h2>
-        <ol>
-          <li>
-            <strong>Escolha o projeto</strong>
-            <span>Toque no cartão: ele abre o site do projeto.</span>
+      <Fileira id="nf-projetos" titulo="Projetos da célula">
+        {PROJETOS.map((p) => (
+          <Poster key={p.id} p={p} abrir={setAberto} />
+        ))}
+        <PosterEmBreve />
+      </Fileira>
+
+      <Fileira id="nf-momentos" titulo="Para cada momento">
+        {PROJETOS.map((p) => (
+          <Paisagem key={p.id} p={p} abrir={setAberto} />
+        ))}
+      </Fileira>
+
+      <Fileira id="nf-como" titulo="Como levar para a sua célula">
+        {PASSOS.map((x, k) => (
+          <li key={x.titulo} className="nf-top">
+            <span className="nf-top-num" aria-hidden>
+              {k + 1}
+            </span>
+            <div className="nf-top-cartao">
+              <x.icone size={22} aria-hidden />
+              <strong>
+                <span className="sr-only">Passo {k + 1}: </span>
+                {x.titulo}
+              </strong>
+              <span>{x.texto}</span>
+            </div>
           </li>
-          <li>
-            <strong>Entre como líder</strong>
-            <span>Use a sala da sua célula ou crie uma nova lá dentro.</span>
-          </li>
-          <li>
-            <strong>Mostre o QR Code</strong>
-            <span>Cada um entra pelo próprio celular e participa ao vivo.</span>
-          </li>
-        </ol>
-      </section>
+        ))}
+      </Fileira>
+
+      {aberto && <Detalhes p={aberto} fechar={fechar} />}
     </main>
   );
 }

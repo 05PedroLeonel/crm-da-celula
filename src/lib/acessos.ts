@@ -8,14 +8,16 @@
 //   "sim"  -> pode em tudo.
 // O acesso de uma pessoa é a soma do cargo dela com as funções de que é responsável: por ação, vale o
 // maior nível. Não existe "negar": para tirar um acesso, diminui o nível no cargo ou na função.
-// Líder e LT têm acesso total e fixo (quem mexe no painel). Tabelas protegidas com a chave dos líderes
-// (presença, liderança, cadastros...) ficam só com Líder e LT, porque os outros nem conseguem abrir os dados.
+// Líder e LT têm acesso total e fixo e são quem mexe no painel: o LT muda o acesso de todos, menos o do
+// Líder (senha, cargo e link do Líder só o Líder mexe). Tabelas protegidas com a chave dos líderes
+// (presença, caminhada, multiplicação, cadastros...) ficam só com Líder e LT, porque os outros nem
+// conseguem abrir os dados; no painel elas aparecem com os campos que têm, com cadeado.
 // As regras ficam na configuração da célula ("acesso:<papel>"), que só os líderes gravam. Sem regra
 // gravada, vale o padrão abaixo (o mesmo jeito de antes do painel existir).
 import type { Cargo, TipoFuncao } from "./modelo.ts";
 
 export type Nivel = "nao" | "dele" | "sim";
-export type Acao = "ler" | "criar" | "editar" | "remover" | "enviar" | "cobrar" | "votar" | "confirmar";
+export type Acao = "ler" | "criar" | "editar" | "remover" | "enviar" | "cobrar" | "votar" | "confirmar" | "cancelar";
 
 export type TabelaId =
   | "semana"
@@ -32,10 +34,12 @@ export type TabelaId =
   | "palavras"
   | "cursos"
   | "presenca"
+  | "caminhada"
   | "multiplicacao"
   | "lideranca"
   | "cadastros"
   | "convites"
+  | "senhas"
   | "configuracoes"
   | "painel";
 
@@ -48,6 +52,16 @@ export interface AcaoDef {
   dele?: string;
   /** ação que só Líder e LT fazem (aparece com cadeado no painel) */
   fixa?: boolean;
+  /** observação curta embaixo da ação (ex.: o que o LT não faz) */
+  nota?: string;
+}
+
+/** Campo de uma tabela que não se configura (fica com cadeado no painel). */
+export interface CampoFixo {
+  nome: string;
+  /** quem faz: "Líder e LT" (padrão), "Todos"... */
+  quem?: string;
+  nota?: string;
 }
 
 export interface TabelaDef {
@@ -58,12 +72,15 @@ export interface TabelaDef {
   acoes: AcaoDef[];
   /** tabela inteira só de Líder e LT: o motivo */
   fixa?: string;
+  /** o que a tabela guarda (só para mostrar no painel; não se configura) */
+  campos?: CampoFixo[];
 }
 
 const SN: Nivel[] = ["nao", "sim"];
 const SDN: Nivel[] = ["nao", "dele", "sim"];
 const ver = (nome = "Ver"): AcaoDef => ({ id: "ler", nome, niveis: SN });
 const SO_LIDERES = "Só Líder e LT: os dados são protegidos com a chave dos líderes.";
+const NAO_MEXE_NO_LIDER = "O LT faz em todos, menos no Líder.";
 
 /** Tudo o que o site tem, agrupado por assunto. A ordem é a do painel. */
 export const TABELAS: TabelaDef[] = [
@@ -75,7 +92,8 @@ export const TABELAS: TabelaDef[] = [
     acoes: [
       ver("Ver a semana"),
       { id: "criar", nome: "Abrir semana nova", niveis: SN },
-      { id: "editar", nome: "Mudar horário, local, recado e marcar sem célula", niveis: SN },
+      { id: "editar", nome: "Mudar horário, local e recado", niveis: SN },
+      { id: "cancelar", nome: "Marcar semana sem célula (Natal, feriado…)", niveis: SN },
       { id: "remover", nome: "Apagar a semana", niveis: SN },
     ],
   },
@@ -102,7 +120,7 @@ export const TABELAS: TabelaDef[] = [
     id: "mensagens",
     nome: "Mensagens do WhatsApp",
     grupo: "Semana",
-    descricao: "A “Organização da Célula” pronta para o grupo e a cobrança das funções.",
+    descricao: "A “Organização da Célula” pronta para o grupo, a cobrança das funções e o aviso de semana sem célula.",
     acoes: [
       ver("Ver a mensagem"),
       { id: "enviar", nome: "Mandar no grupo", niveis: SN },
@@ -149,8 +167,8 @@ export const TABELAS: TabelaDef[] = [
     acoes: [
       ver("Ver a lista"),
       { id: "criar", nome: "Cadastrar pessoa", niveis: SN, fixa: true },
-      { id: "editar", nome: "Editar pessoa e cargo", niveis: SN, fixa: true },
-      { id: "remover", nome: "Tirar pessoa", niveis: SN, fixa: true },
+      { id: "editar", nome: "Editar pessoa e cargo", niveis: SN, fixa: true, nota: "O LT edita todos, mas não muda o cargo do Líder." },
+      { id: "remover", nome: "Tirar pessoa", niveis: SN, fixa: true, nota: "O LT não tira o Líder." },
     ],
   },
   {
@@ -159,6 +177,7 @@ export const TABELAS: TabelaDef[] = [
     grupo: "Célula",
     descricao: "WhatsApp, observações e a ficha de cada pessoa (a própria ficha todos veem).",
     acoes: [ver("Ver a ficha dos outros")],
+    campos: [{ nome: "Fazer o próprio cadastro (celular, e-mail e nascimento)", quem: "Todos", nota: "Inclusive os líderes." }],
   },
   {
     id: "funcoes",
@@ -207,17 +226,45 @@ export const TABELAS: TabelaDef[] = [
     id: "presenca",
     nome: "Presença e faltas",
     grupo: "Só líderes",
-    descricao: "Quem foi em cada semana e se a presença de Deus foi nítida. Cada lado (meninos e meninas) marca a sua.",
+    descricao: "Quem foi em cada semana e se a presença de Deus foi nítida.",
     acoes: [ver()],
     fixa: SO_LIDERES,
+    campos: [
+      { nome: "Marcar quem veio", nota: "Separando meninos e meninas, cada líder marca o seu lado e vê o outro sem mexer." },
+      { nome: "A presença de Deus foi nítida?" },
+      { nome: "Visitantes da noite" },
+      { nome: "Frequência de cada pessoa" },
+    ],
+  },
+  {
+    id: "caminhada",
+    nome: "Caminhada",
+    grupo: "Só líderes",
+    descricao: "A etapa, o batismo e os cursos de cada pessoa.",
+    acoes: [ver()],
+    fixa: SO_LIDERES,
+    campos: [
+      { nome: "Etapa: Ganhar, Consolidar, Discipular ou Enviar" },
+      { nome: "Batismo (na Central ou em outra igreja)" },
+      { nome: "Cursos: Grande Corrida, Encontro com Deus, Mova 1, Mova 2 e Mova 3" },
+      { nome: "Destino na multiplicação: fica ou vai para a célula nova" },
+      { nome: "Do Líder: etapa, batismo, Grande Corrida, Encontro e Mova 1 e 2", quem: "Travado", nota: "Todo líder já tem: vem marcado e ninguém muda. O Mova 3 fica livre." },
+    ],
   },
   {
     id: "multiplicacao",
     nome: "Multiplicação",
     grupo: "Só líderes",
-    descricao: "As 5 submetas, a etapa e os cursos de cada pessoa e o planejamento da célula nova.",
+    descricao: "As 5 submetas e o planejamento da célula nova.",
     acoes: [ver()],
     fixa: SO_LIDERES,
+    campos: [
+      { nome: "As 5 submetas: membros novos, LT, anfitrião, presença de Deus e data" },
+      { nome: "Data da multiplicação" },
+      { nome: "Anfitrião da célula nova" },
+      { nome: "Futuro LT" },
+      { nome: "Divisão: quem fica com o líder e quem vai com o LT" },
+    ],
   },
   {
     id: "lideranca",
@@ -226,16 +273,51 @@ export const TABELAS: TabelaDef[] = [
     descricao: "Pontos fortes, pontos fracos e potencial de cada pessoa.",
     acoes: [ver()],
     fixa: SO_LIDERES,
+    campos: [{ nome: "Pontos fortes e pontos fracos" }, { nome: "Potencial: futuro LT ou futuro anfitrião", nota: "Alimenta as submetas e a divisão da Multiplicação." }],
   },
-  { id: "cadastros", nome: "QR Code e cadastros", grupo: "Só líderes", descricao: "Quem chegou pelo QR Code.", acoes: [ver()], fixa: SO_LIDERES },
-  { id: "convites", nome: "Links pessoais", grupo: "Só líderes", descricao: "O link de entrada de cada pessoa.", acoes: [ver()], fixa: SO_LIDERES },
+  {
+    id: "cadastros",
+    nome: "QR Code e cadastros",
+    grupo: "Só líderes",
+    descricao: "Quem chegou pelo QR Code e o cadastro de cada um.",
+    acoes: [ver()],
+    fixa: SO_LIDERES,
+    campos: [
+      { nome: "Mostrar o QR Code para quem chega" },
+      { nome: "Ver os cadastros e quem ainda não fez" },
+      { nome: "Marcar que já passou para o célula.in" },
+    ],
+  },
+  {
+    id: "convites",
+    nome: "Links pessoais",
+    grupo: "Só líderes",
+    descricao: "O link de entrada de cada pessoa.",
+    acoes: [ver()],
+    fixa: SO_LIDERES,
+    campos: [{ nome: "Criar e mandar o link de cada um" }, { nome: "Trocar o link (cancela o antigo)", nota: NAO_MEXE_NO_LIDER }],
+  },
+  {
+    id: "senhas",
+    nome: "Senhas de entrada",
+    grupo: "Só líderes",
+    descricao: "Com que senha cada um entra pela página inicial.",
+    acoes: [ver()],
+    fixa: SO_LIDERES,
+    campos: [
+      { nome: "Senha da sala (para os membros)" },
+      { nome: "Senha de cada pessoa: ver, trocar e tirar", nota: "O LT mexe em todas, menos na do Líder." },
+      { nome: "Senhas do botão “Sou líder”" },
+    ],
+  },
   {
     id: "configuracoes",
-    nome: "Configurações e senhas",
+    nome: "Configurações",
     grupo: "Só líderes",
-    descricao: "Nome, foto, padrão da semana e senhas.",
+    descricao: "Nome, foto, padrão da semana e cópia de segurança.",
     acoes: [ver()],
     fixa: "Só Líder e LT: quem grava a configuração da célula é quem tem a chave dos líderes.",
+    campos: [{ nome: "Nome, foto e padrão da semana" }, { nome: "Separar meninos e meninas" }, { nome: "Cópia de segurança (backup)" }],
   },
   {
     id: "painel",
@@ -243,7 +325,8 @@ export const TABELAS: TabelaDef[] = [
     grupo: "Só líderes",
     descricao: "Este painel.",
     acoes: [ver()],
-    fixa: "Só Líder e LT mexem nos acessos.",
+    fixa: "Só Líder e LT mexem nos acessos. O LT muda o de todos, menos o do Líder.",
+    campos: [{ nome: "Mudar o acesso de cada cargo e função" }, { nome: "Acesso do Líder", quem: "Ninguém muda", nota: "O Líder tem acesso total, sempre." }],
   },
 ];
 
@@ -287,7 +370,7 @@ const VER_TUDO: Regras = {
 };
 
 const ORGANIZA: Regras = {
-  semana: { ler: "sim", criar: "sim", editar: "sim", remover: "sim" },
+  semana: { ler: "sim", criar: "sim", editar: "sim", cancelar: "sim", remover: "sim" },
   momentos: { ler: "sim", criar: "sim", editar: "sim", remover: "sim" },
   funcoesSemana: { ler: "sim", editar: "sim" },
   mensagens: { ler: "sim", enviar: "sim", cobrar: "sim" },
@@ -374,9 +457,11 @@ export function normalizarRegras(gravadas: unknown, padrao: Regras): Regras {
   for (const t of TABELAS) {
     const r: Partial<Record<Acao, Nivel>> = {};
     const gt = g?.[t.id] && typeof g[t.id] === "object" ? g[t.id] : null;
+    const valido = (a: AcaoDef, v: unknown): Nivel | undefined => (typeof v === "string" && (a.niveis as string[]).includes(v) ? (v as Nivel) : undefined);
     for (const a of t.acoes) {
-      const v = gt?.[a.id];
-      const n = typeof v === "string" && (a.niveis as string[]).includes(v) ? (v as Nivel) : padrao[t.id]?.[a.id];
+      // "Marcar sem célula" era parte de "Mudar a semana": quem já tinha uma regra gravada continua igual
+      const antes = t.id === "semana" && a.id === "cancelar" ? valido(a, gt?.editar) : undefined;
+      const n = valido(a, gt?.[a.id]) ?? antes ?? padrao[t.id]?.[a.id];
       if (n) r[a.id] = n;
     }
     if (Object.keys(r).length) out[t.id] = r;

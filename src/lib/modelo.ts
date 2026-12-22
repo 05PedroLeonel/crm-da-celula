@@ -705,8 +705,8 @@ export function montarVisao(f: Fontes): Visao {
       if (novo && typeof novo === "object" && (novo as IndiceSemana).consolidada) return false;
       return ac.pode("semana", acao);
     }
-    // marcar (ou desfazer) que não teve célula é mudar a semana
-    if (chave.startsWith("sc:")) return ac.pode("semana", "editar");
+    // marcar (ou desfazer) que não teve célula: "Marcar semana sem célula" no Painel de acesso
+    if (chave.startsWith("sc:")) return ac.pode("semana", "cancelar");
     if (chave.startsWith("e:")) return ac.pode("agenda", acao, acao === "criar" ? undefined : { autor: atual?.criador ?? null });
     if (chave.startsWith("x:")) return ac.pode("ideias", "remover", { autor: chave.slice(2).split(".")[0] });
     return false;

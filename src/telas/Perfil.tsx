@@ -111,6 +111,13 @@ export function Perfil({ sair }: { sair: () => void }) {
   const ideias = v.ideias.filter((i) => i.autor === eu);
   const servindo = semanasServindo(v, eu);
   const comSenha = CARGOS_COM_SENHA.has(p.cargo);
+  // só os números que já têm algo: quem acabou de chegar não vê uma fileira de zeros
+  const numeros = [
+    { n: minhas.length, um: "função", varios: "funções" },
+    { n: servindo, um: "semana servindo", varios: "semanas servindo" },
+    { n: vistas.size, um: "aula vista", varios: "aulas vistas" },
+    { n: palavrasFav.length, um: "favorita", varios: "favoritas" },
+  ].filter((x) => x.n > 0);
   const minhaSenha = quem.lider ? registroDe(m, eu) : null;
 
   return (
@@ -153,24 +160,16 @@ export function Perfil({ sair }: { sair: () => void }) {
         </Botao>
       </Cartao>
 
-      <div className="numeros">
-        <div className="numero">
-          <strong>{minhas.length}</strong>
-          <span>{minhas.length === 1 ? "função" : "funções"}</span>
+      {numeros.length > 0 && (
+        <div className="numeros" style={{ gridTemplateColumns: `repeat(${numeros.length}, 1fr)` }}>
+          {numeros.map((x) => (
+            <div key={x.um} className="numero">
+              <strong>{x.n}</strong>
+              <span>{x.n === 1 ? x.um : x.varios}</span>
+            </div>
+          ))}
         </div>
-        <div className="numero">
-          <strong>{servindo}</strong>
-          <span>{servindo === 1 ? "semana servindo" : "semanas servindo"}</span>
-        </div>
-        <div className="numero">
-          <strong>{vistas.size}</strong>
-          <span>{vistas.size === 1 ? "aula vista" : "aulas vistas"}</span>
-        </div>
-        <div className="numero">
-          <strong>{palavrasFav.length}</strong>
-          <span>{palavrasFav.length === 1 ? "favorita" : "favoritas"}</span>
-        </div>
-      </div>
+      )}
 
       <Secao titulo="Minhas funções">
         {minhas.length ? (

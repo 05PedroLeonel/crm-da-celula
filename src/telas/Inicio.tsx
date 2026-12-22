@@ -1,28 +1,25 @@
 import {
-  BookOpen,
   Cake,
   CalendarDays,
+  ChevronDown,
   ChevronRight,
   Circle,
-  ClipboardCheck,
   CircleAlert,
   CircleCheck,
   Clock,
-  HeartHandshake,
+  DatabaseBackup,
+  Download,
   KeyRound,
-  ListChecks,
   MapPin,
   Plus,
   QrCode,
   ClipboardList,
   IdCard,
   Hourglass,
-  Users,
-  X,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import * as A from "../lib/armazenamento.ts";
-import { abrirSemana } from "../lib/acoes.ts";
+import { abrirSemana, baixarBackup, diasSemBackup } from "../lib/acoes.ts";
 import { cadastroDe, cadastrosGuardados } from "../lib/cadastro.ts";
 import { registroDe } from "../lib/gestao.ts";
 import { linkWhats, mensagemDeAniversario, pendencias } from "../lib/mensagem.ts";
@@ -79,9 +76,6 @@ export function Inicio() {
       antes={<FotoDaCelula tamanho={54} />}
     >
       {!quem.eu && !quem.lider && (m.meuCadastro() ? <CadastroEsperando /> : <SoOlhando />)}
-      {quem.lider && <PrimeirosPassos />}
-      {quem.lider && <CadastroPeloQr />}
-      {quem.eu && quem.pessoa && <CompletarCadastro />}
 
       {verSemana && (
       <Secao titulo="Próxima célula">
@@ -147,6 +141,10 @@ export function Inicio() {
       </Secao>
       )}
 
+      {quem.lider && <PrimeirosPassos />}
+      {quem.lider && <LembreteBackup />}
+      {quem.eu && quem.pessoa && <CompletarCadastro />}
+      {quem.lider && <CadastroPeloQr />}
       {quem.lider && <ResumoMultiplicacao />}
 
       {minhas.length > 0 && (
@@ -175,17 +173,6 @@ export function Inicio() {
           </div>
         </Secao>
       )}
-
-      <Secao titulo="Atalhos">
-        <div className="atalhos">
-          <Atalho icone={ListChecks} titulo="Semana" texto="Organização da noite e funções" onClick={() => ir("/semana")} />
-          <Atalho icone={CalendarDays} titulo="Agenda" texto="Eventos e extracélulas" onClick={() => ir("/agenda")} />
-          <Atalho icone={BookOpen} titulo="Palavras" texto="Palavras e cursos gravados" onClick={() => ir("/palavras")} />
-          <Atalho icone={ClipboardCheck} titulo="Funções" texto="Quem cuida do quê" onClick={() => ir("/funcoes")} />
-          <Atalho icone={HeartHandshake} titulo="Discipulado" texto="Encontros e acompanhamento" onClick={() => ir("/discipulado")} />
-          <Atalho icone={Users} titulo="Pessoas" texto="Quem está na célula" onClick={() => ir("/pessoas")} />
-        </div>
-      </Secao>
 
       {!minhas.length && v.funcoes.length > 0 && quem.pode("responsaveis", "ler") && (
         <Secao titulo="Quem cuida do quê">
@@ -297,13 +284,46 @@ function ResumoMultiplicacao() {
   );
 }
 
-function Atalho({ icone: I, titulo, texto, onClick }: { icone: typeof Users; titulo: string; texto: string; onClick: () => void }) {
+/** Líder: lembrete de baixar a cópia de segurança uma vez por mês (dá para adiar uma semana). */
+function LembreteBackup() {
+  const { m, v } = useCelula();
+  const acao = useAcao();
+  const chaveAdiado = `c.${m.celula.id}.backup-adiado`;
+  const [adiado, setAdiado] = useState(() => A.ler<number>(chaveAdiado, true) ?? 0);
+  const agora = Date.now();
+  const dias = diasSemBackup(m, agora);
+  // nunca fez: lembra quando a célula já tem alguma semana (gestão recém-criada não tem o que guardar)
+  const precisa = dias === null ? v.semanas.length > 0 : dias >= 30;
+  if (!precisa || adiado > agora) return null;
   return (
-    <button type="button" className="atalho" onClick={onClick}>
-      <I size={22} aria-hidden />
-      <strong>{titulo}</strong>
-      <span>{texto}</span>
-    </button>
+    <Cartao className="lembrete-backup">
+      <div className="linha-icone">
+        <DatabaseBackup size={22} aria-hidden />
+        <div>
+          <strong>Backup do mês</strong>
+          <div className="dica">
+            {dias === null ? "A célula ainda não tem cópia de segurança." : `A última cópia foi há ${dias} dias.`} Baixe e guarde no Drive: se os relays
+            perderem os dados, é com ela que você recupera tudo.
+          </div>
+        </div>
+      </div>
+      <div className="botoes">
+        <Botao tipo="primario" pequeno icone={Download} onClick={() => acao(() => baixarBackup(m), "Cópia baixada. Guarde no Drive.")}>
+          Baixar cópia
+        </Botao>
+        <Botao
+          pequeno
+          tipo="fantasma"
+          onClick={() => {
+            const ate = agora + 7 * 86_400_000;
+            A.gravar(chaveAdiado, ate, true);
+            setAdiado(ate);
+          }}
+        >
+          Lembrar daqui a 1 semana
+        </Botao>
+      </div>
+    </Cartao>
   );
 }
 
@@ -415,6 +435,7 @@ function PrimeirosPassos() {
   const { m, v, ir } = useCelula();
   const chaveOculto = `c.${m.celula.id}.passos-ocultos`;
   const [oculto, setOculto] = useState(() => A.ler<boolean>(chaveOculto, true) === true);
+  const [aberto, setAberto] = useState(false);
   const pessoas = [...v.pessoas.values()].filter((p) => p.ativo && p.cargo !== "visitante");
   const semWhats = pessoas.filter((p) => !p.whats.trim()).length;
   const funcoesSemResp = v.funcoes.filter((f) => !f.resp.length).length;
@@ -456,35 +477,60 @@ function PrimeirosPassos() {
     },
   ];
   const feitos = passos.filter((p) => p.feito).length;
-  if (oculto || feitos === passos.length) return null;
+  const proximo = passos.find((p) => !p.feito);
+  if (oculto || !proximo) return null;
   return (
-    <Secao
-      titulo={`Primeiros passos · ${feitos} de ${passos.length}`}
-      acao={
-        <Botao
-          pequeno
-          tipo="fantasma"
-          icone={X}
-          titulo="Esconder"
-          onClick={() => {
-            A.gravar(chaveOculto, true, true);
-            setOculto(true);
-          }}
-        />
-      }
-    >
-      <div className="passos">
-        {passos.map((p) => (
-          <button key={p.titulo} type="button" className={`passo${p.feito ? " passo-feito" : ""}`} onClick={() => ir(p.rota)}>
-            {p.feito ? <CircleCheck size={22} aria-hidden className="passo-icone" /> : <Circle size={22} aria-hidden className="passo-icone" />}
-            <span className="passo-texto">
-              <strong>{p.titulo}</strong>
-              <span>{p.texto}</span>
+    <div className={`passos-compacto${aberto ? " passos-compacto-aberto" : ""}`}>
+      <div className="passos-linha">
+        <button type="button" className="passos-ir" onClick={() => ir(proximo.rota)}>
+          <span className="passos-anel" style={{ "--p": feitos / passos.length } as CSSProperties} aria-hidden>
+            <span>
+              {feitos}/{passos.length}
             </span>
-            <ChevronRight size={18} aria-hidden className="menu-seta" />
-          </button>
-        ))}
+          </span>
+          <span className="passos-linha-texto">
+            <strong>
+              Primeiros passos · {feitos} de {passos.length}
+            </strong>
+            <span>
+              <b>Continuar:</b> {proximo.titulo}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className="passos-abrir"
+          aria-expanded={aberto}
+          aria-label={aberto ? "Esconder a lista de passos" : `Ver os ${passos.length} passos`}
+          onClick={() => setAberto(!aberto)}
+        >
+          <ChevronDown size={20} aria-hidden />
+        </button>
       </div>
-    </Secao>
+      {aberto && (
+        <div className="passos">
+          {passos.map((p) => (
+            <button key={p.titulo} type="button" className={`passo${p.feito ? " passo-feito" : ""}`} onClick={() => ir(p.rota)}>
+              {p.feito ? <CircleCheck size={22} aria-hidden className="passo-icone" /> : <Circle size={22} aria-hidden className="passo-icone" />}
+              <span className="passo-texto">
+                <strong>{p.titulo}</strong>
+                <span>{p.texto}</span>
+              </span>
+              <ChevronRight size={18} aria-hidden className="menu-seta" />
+            </button>
+          ))}
+          <button
+            type="button"
+            className="passos-esconder"
+            onClick={() => {
+              A.gravar(chaveOculto, true, true);
+              setOculto(true);
+            }}
+          >
+            Não mostrar mais os primeiros passos
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

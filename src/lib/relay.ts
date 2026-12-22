@@ -1,9 +1,10 @@
-// Transporte: MQTT por WebSocket TLS em dois relays públicos ao mesmo tempo (EMQX e Mosquitto).
-// Os relays só veem mensagens cifradas. Se um cair, o outro segue.
+// Transporte: MQTT por WebSocket TLS em três relays públicos ao mesmo tempo (EMQX, Mosquitto e Eclipse).
+// Os relays só veem mensagens cifradas. Se um cair, os outros seguem; quando ele volta, cada aparelho
+// reenvia o que ele não tem.
 import mqtt from "mqtt";
 import type { MqttClient } from "mqtt";
 
-export const RELAYS_PADRAO = ["wss://broker.emqx.io:8084/mqtt", "wss://test.mosquitto.org:8081/mqtt"];
+export const RELAYS_PADRAO = ["wss://broker.emqx.io:8084/mqtt", "wss://test.mosquitto.org:8081/mqtt", "wss://mqtt.eclipseprojects.io/mqtt"];
 
 export interface EventosRelay {
   mensagem(topico: string, carga: Uint8Array, idx: number): void;

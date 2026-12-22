@@ -1,0 +1,43 @@
+name: Testes de tela
+# Sobe dois relays MQTT locais e o site (vite) e roda os testes de rede (tests/*.integracao.ts) e os de
+# tela (e2e/*.py, Playwright), que clicam no site como no celular. Não usa os relays públicos nem a
+# senha de líder de verdade: o e2e/rodar.sh gera uma senha de teste a cada vez.
+# Corre separado da publicação: se falhar, o site continua publicado e o erro aparece aqui.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: testes-de-tela
+  cancel-in-progress: true
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.12"
+      - run: npm ci
+      - name: Playwright (Python) e o Chromium
+        run: |
+          python -m pip install playwright==1.63.0
+          python -m playwright install --with-deps chromium
+      - name: Testes de rede e de tela
+        run: bash e2e/rodar.sh
+      - name: Fotos e logs dos testes
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: testes-de-tela
+          path: e2e/saida/
+          retention-days: 7

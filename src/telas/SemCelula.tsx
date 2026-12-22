@@ -74,7 +74,7 @@ export function FolhaSemCelula({ sid, data, inicio, fechar, depois }: { sid: str
 export function BotaoSemCelula({ s, claro }: { s: SemanaVista; claro?: boolean }) {
   const { quem } = useCelula();
   const [aberta, setAberta] = useState(false);
-  if (!quem.pode("semana", "editar")) return null;
+  if (!quem.pode("semana", "cancelar")) return null;
   const passou = jaPassou(s.cab);
   return (
     <>
@@ -121,13 +121,13 @@ export function SemanaSemCelula({ s }: { s: SemanaVista }) {
               Próxima célula: {dataLonga(aberta.data).toLowerCase()} <ChevronRight size={16} aria-hidden />
             </Botao>
           )}
-          {quem.pode("semana", "editar") ? (
+          {quem.pode("semana", "cancelar") ? (
             <Botao pequeno tipo="fantasma" onClick={() => acao(() => desfazerSemCelula(m, s.id), passou ? "Marcado: teve célula" : "Marcado: vai ter célula")}>
               {passou ? "Teve célula sim" : "Vai ter célula sim"}
             </Botao>
           ) : (
             <span className="trancado-rotulo">
-              <Trancado texto={semAcesso("semana", "editar")} /> Só quem muda a semana desfaz
+              <Trancado texto={semAcesso("semana", "cancelar")} /> Só quem marca semana sem célula desfaz
             </span>
           )}
         </div>

@@ -50,6 +50,13 @@ import {
 import { Botao, Campo, Folha, FotoCelula } from "../ui/comum.tsx";
 import { MenuSite, type DuvidaMenu } from "../ui/menuSite.tsx";
 
+/**
+ * Arquivo das senhas de líder. Nos testes de tela (só no modo de desenvolvimento) dá para trocar por um
+ * arquivo com uma senha de teste: VITE_ARQUIVO_LIDERES=lideres-e2e.json (ver e2e/rodar.sh). O site
+ * publicado sempre usa lideres.json.
+ */
+const ARQUIVO_LIDERES = (import.meta.env.DEV && import.meta.env.VITE_ARQUIVO_LIDERES) || "lideres.json";
+
 type Tela = "menu" | "entrar" | "criar" | "link";
 
 /** Menu: como funciona para o membro. */
@@ -400,7 +407,7 @@ function PortaoLider({ aoLiberar, voltar }: { aoLiberar: (senha: string, tipo: T
   const [estado, setEstado] = useState<"" | "conferindo" | "senha" | "espera" | "sem-arquivo">("");
   const arquivo = useRef<Promise<ArquivoLideres | null> | null>(null);
   useEffect(() => {
-    arquivo.current ??= carregarLideres(enderecoBase());
+    arquivo.current ??= carregarLideres(enderecoBase(), ARQUIVO_LIDERES);
   }, []);
   return (
     <form
@@ -412,7 +419,7 @@ function PortaoLider({ aoLiberar, voltar }: { aoLiberar: (senha: string, tipo: T
         if (lista.length >= MAX_TENTATIVAS) return setEstado("espera");
         setEstado("conferindo");
         void (async () => {
-          const arq = await (arquivo.current ??= carregarLideres(enderecoBase()));
+          const arq = await (arquivo.current ??= carregarLideres(enderecoBase(), ARQUIVO_LIDERES));
           if (!arq) {
             arquivo.current = null;
             return setEstado("sem-arquivo");

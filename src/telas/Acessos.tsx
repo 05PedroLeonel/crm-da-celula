@@ -1,5 +1,6 @@
 // Painel de acesso (só Líder e LT): três listas (Cargos, Funções e Tabelas) e, em cada cargo ou
-// função, o que ele pode ver e fazer em cada tabela: Não, Só o dele ou Sim.
+// função, o que ele pode ver e fazer em cada tabela: Não, Só o dele ou Sim. O LT muda o acesso de
+// todos, menos o do Líder. As tabelas só de líderes aparecem com os campos que têm, com cadeado.
 import { ChevronRight, Lock, RotateCcw, Save, ShieldCheck, UserSearch } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -11,6 +12,7 @@ import {
   TABELAS,
   tabelaDef,
   type AcaoDef,
+  type CampoFixo,
   type Nivel,
   type Papel,
   type Regras,
@@ -40,6 +42,41 @@ function nomeDoPapel(v: Visao, p: Papel): string {
 }
 
 const EDITAVEIS = TABELAS.filter((t) => !t.fixa);
+
+/** "Só Líder e LT · 4 campos" */
+function resumoFixa(t: TabelaDef): string {
+  const n = t.campos?.length ?? 0;
+  return `Só Líder e LT${n ? ` · ${n} ${n === 1 ? "campo" : "campos"}` : ""}`;
+}
+
+/** Os campos de uma tabela que não se configuram: cada um com quem faz e o cadeado. */
+function CamposFixos({ campos, compacto }: { campos: CampoFixo[]; compacto?: boolean }) {
+  if (compacto)
+    return (
+      <div className="acesso-chips">
+        {campos.map((c) => (
+          <span key={c.nome} className="acesso-chip acesso-chip-campo">
+            {c.nome}
+          </span>
+        ))}
+      </div>
+    );
+  return (
+    <>
+      {campos.map((c) => (
+        <div key={c.nome} className="acesso-linha">
+          <div className="acesso-acao">
+            <span>{c.nome}</span>
+            {c.nota && <span className="dica pequena">{c.nota}</span>}
+          </div>
+          <span className={`acesso-so-lider${c.quem === "Todos" ? " acesso-todos" : ""}`}>
+            <Lock size={13} aria-hidden /> {c.quem ?? "Líder e LT"}
+          </span>
+        </div>
+      ))}
+    </>
+  );
+}
 
 /** Cargo: "Vê 9 de 13 tabelas · mexe em 4". Função: o que ela soma ao cargo. */
 function resumo(regras: Regras, funcao = false): string {
@@ -75,7 +112,7 @@ function Painel() {
       <p className="dica">
         Cada parte do site é uma <strong>tabela</strong>. O acesso de uma pessoa é a soma do <strong>cargo</strong> dela com as{" "}
         <strong>funções</strong> de que é responsável: em cada ação vale o maior. Toque num cargo ou numa função para mudar o que ele
-        pode.
+        pode. Líder e LT mexem aqui; o LT muda o acesso de todos, menos o do Líder.
       </p>
 
       <Secao titulo="Cargos">
@@ -90,7 +127,11 @@ function Painel() {
                   <div>
                     <strong>{c.nome}</strong> <span className="dica">· {n === 1 ? "1 pessoa" : `${n} pessoas`}</span>
                     <div className="dica pequena">
-                      {total ? "Acesso total. É quem mexe neste painel." : `${resumo(v.regras(papel))}${c.id === "visitante" ? " · vale também para quem abre o link sem entrar" : ""}`}
+                      {c.id === "lider"
+                        ? "Acesso total. Ninguém muda o acesso do Líder."
+                        : c.id === "lt"
+                          ? "Acesso total. Muda o acesso de todos, menos o do Líder."
+                          : `${resumo(v.regras(papel))}${c.id === "visitante" ? " · vale também para quem abre o link sem entrar" : ""}`}
                     </div>
                   </div>
                   {total ? (
@@ -143,7 +184,7 @@ function Painel() {
                   <div className="linha-item">
                     <div>
                       <strong>{t.nome}</strong>
-                      <div className="dica pequena">{t.fixa ? "Só Líder e LT" : quemVe(v, t)}</div>
+                      <div className="dica pequena">{t.fixa ? resumoFixa(t) : quemVe(v, t)}</div>
                     </div>
                     {t.fixa ? <Trancado texto={t.fixa} /> : <ChevronRight size={18} aria-hidden className="menu-seta" />}
                   </div>
@@ -301,9 +342,12 @@ function EditarPapel({ papel }: { papel: Papel }) {
                   {t.fixa && <Trancado texto={t.fixa} />}
                 </div>
                 {t.fixa ? (
-                  <p className="dica pequena acesso-fixo">
-                    <Lock size={13} aria-hidden /> {t.fixa}
-                  </p>
+                  <>
+                    <p className="dica pequena acesso-fixo">
+                      <Lock size={13} aria-hidden /> {t.fixa}
+                    </p>
+                    {t.campos && <CamposFixos campos={t.campos} compacto />}
+                  </>
                 ) : (
                   t.acoes.map((a) => {
                     const n = nivelEm(regras, t, a);
@@ -313,6 +357,7 @@ function EditarPapel({ papel }: { papel: Papel }) {
                         <div className="acesso-acao">
                           <span>{a.nome}</span>
                           {n === "dele" && a.dele && <span className="dica pequena">{a.dele}</span>}
+                          {a.nota && <span className="dica pequena">{a.nota}</span>}
                         </div>
                         {configuravel(t, a) ? (
                           <Niveis acao={a} valor={n} mudar={(x) => mudar(t, a, x)} />
@@ -325,6 +370,7 @@ function EditarPapel({ papel }: { papel: Papel }) {
                     );
                   })
                 )}
+                {!t.fixa && t.campos && <CamposFixos campos={t.campos} />}
               </Cartao>
             ))}
           </div>
@@ -373,6 +419,7 @@ function VerTabela({ id }: { id: TabelaId }) {
           <p className="acesso-fixo">
             <Lock size={15} aria-hidden /> {t.fixa}
           </p>
+          {t.campos && <CamposFixos campos={t.campos} />}
         </Cartao>
       ) : (
         <div className="lista">
@@ -382,6 +429,11 @@ function VerTabela({ id }: { id: TabelaId }) {
               <Tag cor="azul">Tudo</Tag>
             </div>
           </Cartao>
+          {t.campos && (
+            <Cartao>
+              <CamposFixos campos={t.campos} />
+            </Cartao>
+          )}
           {papeis(v).map((p) => {
             const r = v.regras(p);
             const lib = t.acoes.filter((a) => nivelEm(r, t, a) !== "nao");
@@ -459,7 +511,8 @@ function VerPessoa({ id }: { id: string }) {
           </p>
         </Cartao>
       ) : (
-        GRUPOS.filter((g) => g !== "Só líderes").map((g) => (
+        <>
+        {GRUPOS.filter((g) => g !== "Só líderes").map((g) => (
           <Secao key={g} titulo={g}>
             <div className="lista">
               {TABELAS.filter((t) => t.grupo === g).map((t) => (
@@ -480,11 +533,29 @@ function VerPessoa({ id }: { id: string }) {
                       </div>
                     );
                   })}
+                  {t.campos
+                    ?.filter((c) => c.quem === "Todos")
+                    .map((c) => (
+                      <div key={c.nome} className="acesso-linha">
+                        <div className="acesso-acao">
+                          <span>{c.nome}</span>
+                        </div>
+                        <span className="acesso-chip nivel-sim">Sim (todos)</span>
+                      </div>
+                    ))}
                 </Cartao>
               ))}
             </div>
           </Secao>
-        ))
+        ))}
+        <Secao titulo="Só líderes">
+          <Cartao>
+            <p className="acesso-fixo">
+              <Lock size={15} aria-hidden /> Sem acesso: {TABELAS.filter((t) => t.fixa).map((t) => t.nome).join(", ")}. Só Líder e LT.
+            </p>
+          </Cartao>
+        </Secao>
+        </>
       )}
     </Tela>
   );

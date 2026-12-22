@@ -9,9 +9,11 @@ Site: https://05pedroleonel.github.io/crm-da-celula/
 ## Custo zero
 
 - Site estático no **GitHub Pages**.
-- Dados criptografados (AES-GCM) e assinados (ECDSA) passando por dois relays **MQTT públicos** (EMQX e Mosquitto),
-  no mesmo esquema dos outros sites da célula. Cada documento fica retido nos relays; se um relay perder as
-  mensagens, qualquer aparelho com uma cópia reenvia sozinho.
+- Dados criptografados (AES-GCM) e assinados (ECDSA) passando por três relays **MQTT públicos** (EMQX, Mosquitto e
+  Eclipse), no mesmo esquema dos outros sites da célula. Cada documento fica retido nos relays; se um relay cair ou
+  perder as mensagens, os outros seguem e qualquer aparelho com uma cópia reenvia sozinho quando ele volta.
+- **Backup do mês**: o Início do líder lembra de baixar a cópia de segurança quando passa de 30 dias (dá para adiar
+  uma semana). A data da última cópia fica no documento dos líderes, então todos os líderes sabem.
 - Vídeos das palavras e cursos ficam no **YouTube como "não listado"**; o site só guarda o link.
 - WhatsApp por links `wa.me`: sem API, sem bot, sem número pago e sem risco de banimento.
 
@@ -56,9 +58,11 @@ Site: https://05pedroleonel.github.io/crm-da-celula/
 
 ## Reuniões interativas (aba Interativo)
 
-Aba para os líderes fazerem projetos interativos com a célula, em cartões 3D (giram ao deslizar no celular e
-inclinam com o mouse no computador). Cada cartão tem uma ilustração, um mini resumo e abre o site do projeto:
-**Discipulado Interativo**, **Oscar da Célula** e **Célula da Visão**. Projeto novo: um item a mais em
+Aba para os líderes fazerem projetos interativos com a célula, no jeito de um app de filmes e com as cores da Gestão
+(azul-marinho e amarelo): um cartaz grande em destaque que passa sozinho (com **Abrir** e **Saiba mais**), e fileiras
+que deslizam para o lado: **Projetos da célula**, **Para cada momento** e **Como levar para a sua célula** (os passos
+com números grandes). Tocar num cartaz abre os detalhes do projeto: **Discipulado Interativo**, **Oscar da Célula** e
+**Célula da Visão**. Projeto novo: um item a mais em
 `src/lib/projetos.ts` (e, se quiser, uma arte própria em `src/telas/Interativo.tsx`), e também em `src/lib/sites.ts`
 de todos os sites, para aparecer na **Área interativa** do menu.
 
@@ -87,7 +91,8 @@ maior nível. Não existe "negar": para tirar um acesso, diminua o nível no car
 **Painel de acesso** (Mais → Painel de acesso, só Líder e LT) tem três listas:
 
 - **Cargos**: Líder e LT (acesso total, fixo), Núcleo, Braço direito, Membro e Visitante (vale também para quem abre o link
-  sem entrar).
+  sem entrar). Líder e LT mexem no painel; **o LT muda o acesso de todos, menos o do Líder**: no aparelho do LT, a senha,
+  o cargo e o link do Líder vêm trancados, ele não tira o Líder da célula e não põe ninguém como Líder.
 - **Funções**: cada função vira um papel "Responsável <função>", que soma ao cargo de quem é responsável.
 - **Tabelas**: cada parte do site. Tocando numa tabela, aparece quem acessa.
 
@@ -95,19 +100,19 @@ Em cada cargo ou função, tabela por tabela, cada ação tem **Não**, **Só o 
 
 | Grupo | Tabela | Ações |
 | --- | --- | --- |
-| Semana | Semana | Ver, Abrir semana nova, Mudar horário/local/recado, Apagar |
+| Semana | Semana | Ver, Abrir semana nova, Mudar horário/local/recado, Marcar semana sem célula, Apagar |
 | Semana | Momentos da noite | Ver, Pôr momento, Preencher e mudar (só o dele = só preenche os momentos da função dele), Tirar |
 | Semana | Funções da semana | Ver, Preencher (só o dele = só a função de que é responsável) |
-| Semana | Mensagens do WhatsApp | Ver a mensagem, Mandar no grupo, Cobrar as funções |
+| Semana | Mensagens do WhatsApp | Ver a mensagem, Mandar no grupo (e o aviso de semana sem célula), Cobrar as funções |
 | Célula | Agenda | Ver, Marcar evento, Editar e Apagar (só o dele = os que marcou), Confirmar que vai |
 | Célula | Ideias de extracélula | Ver, Sugerir, Votar, Tirar (só as dele ou todas) |
 | Célula | Aniversários | Ver, Mandar parabéns |
 | Célula | Pessoas | Ver a lista (cadastrar, editar e tirar: só Líder e LT) |
-| Célula | Contatos e cadastro | Ver a ficha dos outros |
+| Célula | Contatos e cadastro | Ver a ficha dos outros (o próprio cadastro todo mundo faz) |
 | Funções | Funções | Ver (criar, editar e apagar: só Líder e LT) |
 | Funções | Responsáveis das funções | Ver, Trocar (só o dele = os da função dele) |
 | Palavras e cursos | Palavras / Cursos e aulas | Ver, Criar, Editar e Apagar (só o dele = o que criou) |
-| Só líderes | Presença, Liderança, QR Code e cadastros, Links pessoais, Configurações, Painel | Fixo: Líder e LT |
+| Só líderes | Presença e faltas, Caminhada, Multiplicação, Liderança, QR Code e cadastros, Links pessoais, Senhas de entrada, Configurações, Painel | Fixo: Líder e LT (o painel mostra os campos de cada uma) |
 
 - **Sem "Ver", nada mais vale** naquela tabela; liberar uma ação liga o "Ver" junto.
 - **Padrão**: sem nada gravado, vale o jeito de antes do painel (Núcleo e Líder de Funções organizam, o responsável
@@ -184,9 +189,12 @@ npm test             # testes do núcleo (Node 22.18+)
 npm run build
 ```
 
-- Teste de ponta a ponta pelos relays: `node tests/rede.integracao.ts`, `node tests/acesso.integracao.ts` e
-  `node tests/cadastro.integracao.ts` (com brokers locais:
-  `RELAYS=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt node tests/cadastro.integracao.ts`).
+- **Testes de ponta a ponta**: `bash e2e/rodar.sh` sobe dois relays locais (`e2e/broker.mjs`) e o site, roda os testes
+  de rede (`tests/*.integracao.ts`) e os de tela (`e2e/*.py`, Playwright em Python, como no celular). Precisa de
+  `pip install playwright` e `python -m playwright install chromium` (ou `CHROME=/caminho/do/chrome`). Usa uma senha de
+  líder só de teste (`public/lideres-e2e.json`, gerado e apagado na hora, fora do Git). No GitHub, o workflow
+  **Testes de tela** roda tudo a cada push e guarda as fotos (`e2e/saida/`).
+- Só os de rede, com brokers locais: `RELAYS=ws://127.0.0.1:18831/mqtt,ws://127.0.0.1:18832/mqtt node tests/rede.integracao.ts`.
 - Teste de carga com 200 pessoas (só brokers locais): `RELAYS=... node tests/carga.integracao.ts`. Para caber muita
   gente, o que é de uma pessoa só fica num documento dela (`pe/<id>` e, só líderes, `lm/<id>`), e a senha da sala
   tem um acesso por nome (cada um leva só a chave daquela pessoa).
@@ -200,4 +208,5 @@ npm run build
 - Senha de líder nova, sem mexer nas outras: `node scripts/adicionar-senha-lider.ts < novas.txt` (só as novas, uma por
   linha). Usa o mesmo sal e as mesmas iterações; os cofres que já estavam lá continuam iguais.
 - Publicação: a cada push na `main`, o GitHub Actions roda os testes, compila e publica no GitHub Pages.
-- Cópia de segurança: Configurações → Baixar cópia (arquivo criptografado). Guarde uma vez por mês.
+- Cópia de segurança: Configurações → Baixar cópia (arquivo criptografado), ou pelo lembrete do Início. Guarde uma vez
+  por mês.
