@@ -504,6 +504,16 @@ export interface Fontes {
   partes?: EntradaDaParte[];
 }
 
+export interface Escrito {
+  /** "cal", "bib", "org" ou "sem:<semana>" */
+  alvo: string;
+  chave: string;
+  e: Entrada;
+  pessoa: string;
+  /** quem criou o registro (null = líder) */
+  criador: string | null;
+}
+
 export interface EntradaDaParte {
   pessoa: string;
   chave: string;
@@ -546,6 +556,8 @@ export interface Visao {
   multiplicacao: Multiplicacao;
   /** registros da multiplicação que valem, com quem escreveu (null = líder) */
   mult: Map<string, { e: Entrada; pessoa: string | null }>;
+  /** o que as pessoas escreveram e vale agora (para os líderes guardarem) */
+  escritos(): Escrito[];
   /** presença e planejamento separados entre meninos e meninas */
   separarGrupos: boolean;
   /** notas de discipulado de uma pessoa (cifradas) */
@@ -675,7 +687,10 @@ export function montarVisao(f: Fontes): Visao {
       for (const c of l) {
         const vivo = atual && atual.e[2] !== null && atual.e[2] !== undefined ? atual : undefined;
         if (c.pessoa === null) {
-          atual = { e: c.e, pessoa: null, criador: vivo ? vivo.criador : null };
+          // "@<criador>": o que uma pessoa fez com acesso e um líder guardou; o registro continua sendo de quem criou
+          // ("@" sozinho = criado por um líder), para o "só o dele" valer igual
+          const marcado = typeof c.e[1] === "string" && c.e[1].startsWith("@") ? c.e[1].slice(1) || null : undefined;
+          atual = { e: c.e, pessoa: null, criador: marcado !== undefined ? marcado : vivo ? vivo.criador : null };
           continue;
         }
         const d = decidir(c.pessoa, k, c.e[2], vivo);
@@ -734,7 +749,8 @@ export function montarVisao(f: Fontes): Visao {
   }
   // Semanas que existem só como documento (abertas antes do índice chegar) também aparecem.
   for (const [id, d] of f.semanas) {
-    if (semanas.some((s) => s.id === id)) continue;
+    // apagada: o índice ficou vazio (o documento da semana continua, mas ela não volta)
+    if (semanas.some((s) => s.id === id) || cal.has(`s:${id}`)) continue;
     const cab = valor<CabSemana>(d, "cab");
     if (cab?.data) semanas.push({ id, data: cab.data });
   }
@@ -796,6 +812,7 @@ export function montarVisao(f: Fontes): Visao {
   const padrao: Padrao = padraoBruto && Array.isArray(padraoBruto.momentos) ? padraoBruto : PADRAO_INICIAL;
   const indice = new Map(semanas.map((s) => [s.id, s]));
 
+  const juntadosSem = new Map<string, Map<string, Candidata>>();
   function semana(id: string): SemanaVista {
     const alvo = `sem:${id}`;
     const docLider = f.semanas.get(id);
@@ -804,13 +821,13 @@ export function montarVisao(f: Fontes): Visao {
       const acao = acaoDe(novo, atual);
       if (chave === "cab") {
         if (acao === "remover") return false;
-        // quem abre a semana grava o cabeçalho junto
-        return ac.pode("semana", "editar") || (acao === "criar" && ac.pode("semana", "criar"));
+        // quem abre a semana grava o cabeçalho junto; quem desfaz a "semana sem célula" de uma data que nunca abriu também
+        return ac.pode("semana", "editar") || (acao === "criar" && (ac.pode("semana", "criar") || ac.pode("semana", "cancelar")));
       }
       if (chave.startsWith("f:")) return ac.pode("funcoesSemana", "editar", { funcao: chave.slice(2) });
       if (chave.startsWith("m:")) {
-        // quem abre a semana também cria os momentos do padrão
-        if (acao === "criar") return ac.pode("momentos", "criar") || ac.pode("semana", "criar");
+        // quem abre a semana (ou desfaz a "semana sem célula" de uma data que nunca abriu) cria os momentos do padrão
+        if (acao === "criar") return ac.pode("momentos", "criar") || ac.pode("semana", "criar") || ac.pode("semana", "cancelar");
         if (acao === "remover") return ac.pode("momentos", "remover");
         const mo = atual?.e[2] as Momento;
         const nivel = ac.nivelPara("momentos", "editar", { funcao: mo?.funcao ?? null });
@@ -830,6 +847,7 @@ export function montarVisao(f: Fontes): Visao {
       obs: "",
       ...(cabV && typeof cabV === "object" ? cabV : {}),
     };
+    juntadosSem.set(id, juntado);
     const momentos: Array<Momento & { id: string }> = [];
     const funcoesSem = new Map<string, FuncaoSemana>();
     const autores = new Map<string, string | null>();
@@ -960,6 +978,23 @@ export function montarVisao(f: Fontes): Visao {
     return out;
   }
 
+  /** O que as pessoas escreveram e vale agora: os aparelhos de líder guardam nos documentos deles (ver partes.ts). */
+  function escritos(): Escrito[] {
+    const out: Escrito[] = [];
+    const de = (alvo: string, mapa: Map<string, Candidata> | undefined) => {
+      for (const [chave, c] of mapa ?? []) if (c.pessoa) out.push({ alvo, chave, e: c.e, pessoa: c.pessoa, criador: c.criador });
+    };
+    de("cal", cal);
+    de("bib", bib);
+    de("org", org);
+    for (const alvo of porAlvo.keys())
+      if (alvo.startsWith("sem:")) {
+        semana(alvo.slice(4));
+        de(alvo, juntadosSem.get(alvo.slice(4)));
+      }
+    return out;
+  }
+
   const fotoCelula = valor<string>(f.cfg, "foto");
   return {
     nome: valor<string>(f.cfg, "nome") ?? "Célula",
@@ -980,6 +1015,7 @@ export function montarVisao(f: Fontes): Visao {
     caminhada,
     multiplicacao,
     mult,
+    escritos,
     separarGrupos: valor<boolean>(f.cfg, "separar") !== false,
     notas,
     ideiasEscondidas,

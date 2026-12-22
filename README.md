@@ -131,6 +131,13 @@ Em cada cargo ou função, tabela por tabela, cada ação tem **Não**, **Só o 
   de líder publicam uma cópia de cada parte (`mu/<parte>`) com uma chave só dela, embrulhada para cada pessoa liberada
   (`src/lib/partes.ts`). Quem não foi liberado não abre nem mexendo no site; quem perde o acesso não recebe a chave nova.
   Liberar vale quando um aparelho de líder está com o site aberto. Separando meninos e meninas, cada um mexe no seu lado.
+- **O que foi feito com acesso continua**: os aparelhos de líder guardam nos documentos deles o que as pessoas fizeram
+  com acesso (evento, semana, momento, palavra, responsáveis...), marcando quem criou cada registro. Se o acesso for
+  tirado depois, nada some, e o "só o dele" continua valendo para quem criou.
+- **LT que abre pelo link pessoal** (sem senha) também recebe a chave dos líderes: os aparelhos de líder mandam para
+  quem tem o cargo Líder ou LT. Se a pessoa deixar de ser Líder ou LT, aquele aparelho sai do modo líder.
+- **Verificação geral**: `tests/painel.integracao.ts` libera cada ação do painel para o Membro, faz pelo celular dele e
+  confere no líder; depois tira o acesso e confere que bloqueia (90 casos, inclusive o "só o dele").
 - **Anotações de discipulado** ficam cifradas com uma senha que só quem escreveu sabe: nem os líderes leem.
 - Sem servidor, as permissões são uma trava do site: barram o uso normal, não alguém que monte as mensagens à mão. "Ver"
   esconde a tabela no site; quem tem o link da célula consegue abrir os dados não cifrados para líderes.

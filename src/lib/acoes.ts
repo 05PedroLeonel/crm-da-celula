@@ -68,8 +68,8 @@ export function visaoAgora(m: Motor): Visao {
   return montarVisao(fontesDe(m));
 }
 
-/** Multiplicação de quem os líderes liberaram: abre, distribui e guarda (ver partes.ts). */
-export const manterMultiplicacao = (m: Motor) => manterPartes(m, () => visaoAgora(m));
+/** Acessos liberados: multiplicação, chave do LT e o que as pessoas fizeram com acesso (ver partes.ts). */
+export const manterLiberados = (m: Motor) => manterPartes(m, () => visaoAgora(m));
 
 /** Registro da multiplicação: líder no documento dos líderes; pessoa liberada, cifrado no dela. */
 function escreverMult(m: Motor, chave: string, v: unknown): void | Promise<void> {

@@ -14,7 +14,7 @@ async function esperar(desc: string, cond: () => boolean, ms = 25_000) {
   const t0 = Date.now();
   while (!cond()) {
     if (Date.now() - t0 > ms) throw new Error(`Tempo esgotado esperando: ${desc}`);
-    for (const m of motores) await Acoes.manterMultiplicacao(m);
+    for (const m of motores) await Acoes.manterLiberados(m);
     await new Promise((r) => setTimeout(r, 200));
   }
   console.log("ok:", desc);

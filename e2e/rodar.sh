@@ -52,7 +52,7 @@ fi
 
 falhas=()
 if [ $# -eq 0 ]; then
-  for t in tests/rede.integracao.ts tests/acesso.integracao.ts tests/cadastro.integracao.ts tests/partes.integracao.ts; do
+  for t in tests/rede.integracao.ts tests/acesso.integracao.ts tests/cadastro.integracao.ts tests/partes.integracao.ts tests/painel.integracao.ts; do
     echo "=== $t"
     RELAYS="$E2E_RELAYS" node "$t" || falhas+=("$t")
   done

@@ -7,10 +7,15 @@
 //
 // Quem pode mexer escreve no próprio documento, cifrado com a chave da parte; os aparelhos de líder conferem o
 // acesso (montarVisao) e guardam no documento dos líderes.
+//
+// Os aparelhos de líder também (ver rodar):
+// - guardam nos documentos deles o que as pessoas fizeram com acesso (agenda, semana, palavras...), marcado com
+//   "@<quem criou>": assim, se o acesso for tirado depois, o que já foi feito continua (e de quem é não muda);
+// - mandam a chave dos líderes para quem tem o cargo Líder ou LT e abriu pelo link (LT tem acesso a tudo).
 import { deUtf8, deB64u, b64u, utf8 } from "./b64.ts";
 import * as C from "./crypto.ts";
 import { docValido, mesclar, valor, type Doc, type Entrada } from "./doc.ts";
-import type { EntradaDaParte, Visao } from "./modelo.ts";
+import type { EntradaDaParte, Funcao, Visao } from "./modelo.ts";
 import type { Motor } from "./motor.ts";
 import { parteDaChave, PARTES, type Parte } from "./partesChaves.ts";
 
@@ -37,12 +42,14 @@ interface Estado {
   /** texto cifrado já tentado -> valor aberto (undefined = não abriu com as chaves que tem) */
   abertas: Map<string, { v: unknown }>;
   embrulho: Map<Parte, unknown>;
+  /** embrulho da chave dos líderes que já tentou abrir */
+  liderTentado: unknown;
   rodando: Promise<void> | null;
 }
 const estados = new WeakMap<Motor, Estado>();
 function estadoDe(m: Motor): Estado {
   let e = estados.get(m);
-  if (!e) estados.set(m, (e = { chaves: new Map(), atual: new Map(), docs: new Map(), abertas: new Map(), embrulho: new Map(), rodando: null }));
+  if (!e) estados.set(m, (e = { chaves: new Map(), atual: new Map(), docs: new Map(), abertas: new Map(), embrulho: new Map(), liderTentado: null, rodando: null }));
   return e;
 }
 
@@ -118,6 +125,9 @@ export async function manterPartes(m: Motor, visao: () => Visao): Promise<void> 
 }
 
 async function rodar(m: Motor, e: Estado, visao: () => Visao) {
+  conferirCargoDoLider(m, visao());
+  if (m.lider) await entregarChaveDosLideres(m, visao());
+  else await receberChaveDosLideres(m, e, visao());
   let mudou = false;
   if (m.lider) {
     for (const parte of PARTES) {
@@ -130,6 +140,7 @@ async function rodar(m: Motor, e: Estado, visao: () => Visao) {
   if (mudou) m.avisarMudanca();
   if (m.lider) {
     guardarMudancas(m, visao());
+    guardarDasPessoas(m, visao());
     const v = visao();
     for (const parte of PARTES) await distribuir(m, e, parte, v);
   } else limparMinhas(m, e);
@@ -261,4 +272,88 @@ async function distribuir(m: Motor, e: Estado, parte: Parte, v: Visao) {
   const { doc, mudou } = mesclar(antes ?? {}, copiaDaParte(v, parte));
   if (mudou || !antes || d?.kid !== r.kid)
     m.escrever(m.t.mu(parte), { d: { kid: r.kid, ...(await C.cifrar(e.chaves.get(r.kid)!, utf8(JSON.stringify(doc)), `copia|${parte}`)) } satisfies Fechado });
+}
+
+// ------------------------------------------------------------------ o que as pessoas fizeram com acesso
+
+/** Líder: o que as pessoas fizeram e vale agora vai para os documentos dos líderes, com o autor ("@<pessoa>"). */
+function guardarDasPessoas(m: Motor, v: Visao) {
+  const grupos = new Map<string, Doc>();
+  for (const x of v.escritos()) {
+    if (x.alvo === "org") {
+      // responsáveis trocados por quem tem acesso: ficam na própria função
+      if (!x.chave.startsWith("fx:")) continue;
+      const fid = x.chave.slice(3);
+      const f = v.funcoes.find((y) => y.id === fid);
+      const doLider = valor<Funcao>(m.doc(m.t.org), `f:${fid}`);
+      if (f && doLider && JSON.stringify(doLider.resp ?? []) !== JSON.stringify(f.resp)) m.escrever(m.t.org, { [`f:${fid}`]: { ...doLider, resp: f.resp } });
+      continue;
+    }
+    const topico = x.alvo === "cal" ? m.t.cal : x.alvo === "bib" ? m.t.bib : x.alvo.startsWith("sem:") ? m.t.sem(x.alvo.slice(4)) : null;
+    if (!topico) continue;
+    const g = grupos.get(topico) ?? {};
+    g[x.chave] = [x.e[0], `@${x.criador ?? ""}`, x.e[2]];
+    grupos.set(topico, g);
+  }
+  for (const [t, g] of grupos) {
+    try {
+      m.espelhar(t, g);
+    } catch {
+      /* documento que este aparelho não escreve: fica para o próximo */
+    }
+  }
+}
+
+// ------------------------------------------------------------------ chave dos líderes para o Líder e o LT
+
+const CARGOS_COM_CHAVE: ReadonlySet<string> = new Set(["lider", "lt"]);
+interface EmbrulhoLider {
+  epk: JsonWebKey;
+  p: Record<string, C.Cifrado & { x: string }>;
+}
+const canalLider = async (priv: JsonWebKey, pub: JsonWebKey, id: string) =>
+  C.canalCompartilhado(await C.importarDhPriv(priv), await C.importarDhPub(pub), utf8("lider"), `crm-lider|${id}`);
+
+/** Líder: embrulha a chave dos líderes para cada Líder e LT (pela chave pessoal de cada um). */
+async function entregarChaveDosLideres(m: Motor, v: Visao) {
+  if (!m.lider) return;
+  const para = new Map<string, JsonWebKey>();
+  for (const [id, p] of v.pessoas) if (p.ativo && CARGOS_COM_CHAVE.has(p.cargo) && p.chave?.x) para.set(id, p.chave);
+  const w = valor<EmbrulhoLider>(m.doc(m.t.mu("lider-w")), "w");
+  const igual = w && Object.keys(w.p).length === para.size && [...para].every(([id, k]) => w.p[id]?.x === (k.x as string).slice(0, 10));
+  if (igual || (!w && !para.size)) return;
+  const par = await C.gerarParDh();
+  const p: EmbrulhoLider["p"] = {};
+  const segredo = utf8(JSON.stringify(m.lider));
+  for (const [id, k] of para) {
+    try {
+      p[id] = { x: (k.x as string).slice(0, 10), ...(await C.cifrar(await canalLider(par.priv, k, id), segredo, `lider|${id}`)) };
+    } catch {
+      /* chave estranha: fica sem */
+    }
+  }
+  m.escrever(m.t.mu("lider-w"), { w: { epk: par.pub, p } satisfies EmbrulhoLider });
+}
+
+/** Líder ou LT que abriu pelo link: recebe a chave dos líderes. Se deixar de ser Líder ou LT, sai do modo líder. */
+async function receberChaveDosLideres(m: Motor, e: Estado, v: Visao) {
+  const eu = m.eu;
+  const p = eu ? v.pessoas.get(eu.id) : undefined;
+  if (!eu || !p || !p.ativo || !CARGOS_COM_CHAVE.has(p.cargo)) return;
+  const w = valor<EmbrulhoLider>(m.doc(m.t.mu("lider-w")), "w");
+  const meu = w?.p?.[eu.id];
+  if (!w || !meu || e.liderTentado === w) return;
+  e.liderTentado = w;
+  try {
+    const s = JSON.parse(deUtf8(await C.decifrar(await canalLider(eu.priv, w.epk, eu.id), meu, `lider|${eu.id}`)));
+    if (s?.sig?.d && s.dh?.d && typeof s.lk === "string") await m.receberLideranca(s);
+  } catch {
+    /* não é para este aparelho */
+  }
+}
+
+/** Aparelho que virou líder pelo cargo: se o cargo deixou de ser Líder ou LT, sai do modo líder. */
+export function conferirCargoDoLider(m: Motor, v: Visao): void {
+  const p = m.eu ? v.pessoas.get(m.eu.id) : undefined;
+  if (m.lider && m.liderPeloCargo && p && !(p.ativo && CARGOS_COM_CHAVE.has(p.cargo))) m.sairDoModoLider();
 }

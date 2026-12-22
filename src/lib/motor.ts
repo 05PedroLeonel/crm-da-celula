@@ -842,9 +842,20 @@ export class Motor {
     this.notificar();
   }
 
+  /** Líder ou LT que abriu pelo link: os aparelhos de líder mandaram a chave dos líderes para o cargo dele. */
+  get liderPeloCargo(): boolean {
+    return A.ler<boolean>(`${this.arm}.lider-cargo`) === true;
+  }
+
+  async receberLideranca(segredos: SegredosLider): Promise<void> {
+    await this.assumirLideranca(segredos, -1);
+    A.gravar(`${this.arm}.lider-cargo`, true);
+  }
+
   sairDoModoLider(): void {
     this.salvarAgora();
     this.lider = null;
+    A.apagar(`${this.arm}.lider-cargo`);
     A.apagar(`${this.arm}.lider`);
     A.apagar(`${this.arm}.cofre`);
     for (const mapa of [this.docs, this.brutos] as Map<string, unknown>[])
